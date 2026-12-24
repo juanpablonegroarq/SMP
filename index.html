@@ -34,7 +34,7 @@ select,button{font:600 16px Archivo,system-ui,sans-serif;min-height:44px;border-
 #hero:has(#smenu:not([hidden])){overflow:visible;z-index:2}#sbox{position:relative}#smenu{position:absolute;right:0;top:52px;z-index:3;width:210px;padding:8px;border-radius:18px;background:#fff;box-shadow:0 8px 28px #0006;display:grid}#smenu>*{display:block;min-height:44px;line-height:44px;padding:0 14px;border-radius:12px;font-weight:600;color:#10253a;background:none;text-align:left;text-decoration:none}#smenu>*:hover{background:#e3f1fc}#s-wa::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:#25d366;margin-right:10px}
 section{padding-block:38px}.band{background:var(--band)}
 #facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:22px}#facts b{display:block;font-size:26px;font-weight:800;line-height:1.2}#facts span{color:var(--soft)}#medido{margin-top:22px}
-.ch{position:relative;touch-action:pan-y}.ch svg{display:block;width:100%;height:290px}#rio-c svg{height:264px}#lluvia-c svg{height:176px}#lluvia-t{font-size:19px;font-weight:600;margin-bottom:14px}.ch text{font:13px Archivo,system-ui,sans-serif;fill:var(--soft)}.ch .v{paint-order:stroke;stroke:var(--bg);stroke-width:4px;fill:var(--ink);font-weight:600}
+.ch{position:relative;touch-action:pan-y}.ch svg{display:block;width:100%;height:290px}#rio-c svg{height:264px}#mar-c svg{height:222px}#mar-c+details td{vertical-align:top}#lluvia-c svg{height:176px}#lluvia-t{font-size:19px;font-weight:600;margin-bottom:14px}.ch text{font:13px Archivo,system-ui,sans-serif;fill:var(--soft)}.ch .v{paint-order:stroke;stroke:var(--bg);stroke-width:4px;fill:var(--ink);font-weight:600}
 .tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 10px;border-radius:8px;font-size:14px;white-space:nowrap}
 .day{display:grid;grid-template-columns:104px 34px 58px 36px 1fr 36px;gap:10px;align-items:center;min-height:52px;border-top:1px solid var(--line)}
 .day svg{width:32px;height:32px}.day .r{color:var(--soft);font-size:14px}.track{height:8px;border-radius:4px;background:var(--line);position:relative}.track i{position:absolute;inset-block:0;border-radius:4px;background:var(--temp)}.day b{text-align:right}
@@ -44,7 +44,7 @@ section{padding-block:38px}.band{background:var(--band)}
 .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}.tabs button,#rio-loc{background:var(--band);color:var(--ink);color-scheme:inherit}.tabs [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:22px;border-top:1px solid var(--line);padding-top:16px}.parts svg{width:52px;height:52px;display:block}.parts b{display:block;font-size:26px;font-weight:800}.parts span{display:block;color:var(--soft)}
 .note{color:var(--soft);font-size:15px;margin-top:14px;max-width:70ch}.note a,.links a{color:inherit}
-#rio-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:22px;margin-block:20px}#rio-f b{display:block;font-size:26px;font-weight:800}#rio-f span{color:var(--soft)}#rio.alerta #rio-t{color:var(--temp)}#rio-loc{background:var(--bg)}
+#rio-f,#mar-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:22px;margin-block:20px}#rio-f b,#mar-f b{display:block;font-size:26px;font-weight:800}#rio-f span,#mar-f span{color:var(--soft)}#rio.alerta #rio-t{color:var(--temp)}#rio-loc{background:var(--bg)}
 .day small{grid-column:1/-1;color:var(--soft);font-size:14px;margin:-8px 0 10px}#viento:empty,#medido:empty{display:none}
 iframe{width:100%;height:min(75vh,480px);border:0;display:block}.links{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:14px;line-height:32px}
 details{margin-top:14px}summary{cursor:pointer;min-height:44px;line-height:44px}table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:6px;border-top:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
@@ -72,6 +72,9 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 </main>
 <section class="band"><div class="in"><h2>Radar de lluvia</h2><div id="vf"></div>
 <p class="note">Mapa animado de Ventusky: usá sus controles para ver cómo se movió la lluvia. El aviso de lluvia de arriba no se calcula con esta imagen.</p></div></section>
+<section id="mar" hidden><div class="in"><h2 id="mar-t">Mareas</h2><p id="mar-e" class="note" hidden>Las mareas no están disponibles en este momento.</p><div id="mar-f"></div><div id="mar-c" class="ch"></div>
+<details id="mar-d"><summary>Ver las mareas de la semana</summary><table><thead><tr><th>Día</th><th>Pleamar</th><th>Bajamar</th></tr></thead><tbody id="mar-p"></tbody></table></details>
+<p class="note">Horas y alturas estimadas: pueden diferir unos 10 minutos de la tabla local, y el viento y las olas también influyen. Antes de caminar por playas que quedan aisladas con la pleamar, consultá la <a id="mar-tabla">tabla local</a> o la <a href="https://www.marinha.mil.br/chm/tabuas-de-mare">oficial de la Marina de Brasil</a>. No sirve para navegar.</p></div></section>
 <section id="rio" class="rio"><div class="in"><h2 id="rio-t">Río de la Plata</h2><label>Escala <select id="rio-loc"></select></label><div id="rio-f"></div><div id="rio-c" class="ch"></div>
 <details id="rio-d"><summary>Ver próximas subidas y bajadas</summary><table><thead><tr><th>Cuándo</th><th>Río</th><th>Altura</th><th>Rango</th></tr></thead><tbody id="rio-p"></tbody></table></details>
 <p class="note" id="viento"></p><p class="note" id="rio-n"></p><p class="note" id="rio-par" hidden>Ante una crecida, seguí las indicaciones de Prefectura y de las autoridades locales. Los datos oficiales están en el <a href="https://alerta.ina.gob.ar/pub/mapa">sistema de alerta del INA</a>.</p><p class="note" id="rio-pla">Para navegar o ante una crecida, usá el <a href="https://www.hidro.gov.ar/oceanografia/pronostico.asp">pronóstico oficial del Servicio de Hidrografía Naval</a>.</p></div></section>
@@ -80,5 +83,5 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 <p><a href="resumen.html">Resumen del día en CABA, para copiar en WhatsApp</a></p>
 <p>Comparar con otros pronósticos:</p><div class="links" id="links"></div></div></footer>
 <script src="localidades.js"></script>
-<script src="rio.js"></script>
+<script src="rio.js"></script><script src="mareas.js"></script>
 <script src="app.js"></script></body></html>
