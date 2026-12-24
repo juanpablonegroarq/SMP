@@ -14,8 +14,10 @@ jobs:
       - id: pages
         uses: actions/configure-pages@v6
       - name: Traer los últimos datos publicados, por si una fuente falla
-        run: for f in smn rio; do curl -sfL "${{ steps.pages.outputs.base_url }}/datos/$f.json" -o "datos/$f.json" || rm -f "datos/$f.json"; done
-      - run: python3 scripts/recolectar.py || true
+        run: for f in smn rio satelite; do curl -sfL "${{ steps.pages.outputs.base_url }}/datos/$f.json" -o "datos/$f.json" || rm -f "datos/$f.json"; done
+      - run: |
+          python3 -m pip install --quiet --break-system-packages h5py || true
+          python3 scripts/recolectar.py || true
       - name: Preparar el sitio, con la versión en cada archivo para que los cambios se vean al recargar
         run: |
           mkdir _site

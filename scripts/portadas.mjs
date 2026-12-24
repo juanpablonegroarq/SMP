@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright-core");
+await import("../ajuste.js");
 const site = process.argv[2], SITE = "https://juanpablonegroarq.github.io/SMP/", out = path.join(site, "og");
 const places = new Function(fs.readFileSync(path.join(site, "localidades.js"), "utf8") + ";return LOCALIDADES")();
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml" };
@@ -22,7 +23,12 @@ const SAVED = "datos/pronostico.json";
 // Open-Meteo a veces rechaza a los servidores de GitHub por exceso de pedidos: entonces se usa el último pronóstico publicado, de hasta 6 horas.
 async function forecast(params) {
   let all;
-  try { all = await fresh(params); }
+  try {
+    all = await fresh(params);
+    // Los otros modelos, para confirmar la lluvia; si fallan, la portada sale con el pronóstico principal.
+    const extra = await fresh({ forecast_days: params.get("forecast_days"), timezone: params.get("timezone"), hourly: "precipitation", models: Ajuste.MODELOS.join() }).catch(() => null);
+    if (extra) all.forEach((d, k) => { d.otros = { hourly: extra[k].hourly }; });
+  }
   catch (e) {
     const r = await fetch(SITE + SAVED), old = r.ok ? await r.json() : [];
     if (old.length != places.length || Date.now() - Date.parse(old[0].current.time + ":00-03:00") > 6 * 36e5) throw e;
@@ -61,7 +67,9 @@ async function draw() {
       }
       const k = u.hostname == "api.open-meteo.com" ? places.findIndex(p => p.lat == u.searchParams.get("latitude") && p.lon == u.searchParams.get("longitude")) : -1;
       if (k < 0) return route.abort();
-      try { batch ??= forecast(u.searchParams); await route.fulfill({ json: (await batch)[k], headers: { "access-control-allow-origin": "*" } }); } catch { await route.abort().catch(() => {}); }
+      const models = u.searchParams.has("models");
+      while (models && !batch) await new Promise(r => setTimeout(r, 50));
+      try { batch ??= forecast(u.searchParams); const { otros, ...d } = (await batch)[k]; if (models && !otros) throw Error("sin otros modelos"); await route.fulfill({ json: models ? otros : d, headers: { "access-control-allow-origin": "*" } }); } catch { await route.abort().catch(() => {}); }
     });
     fs.mkdirSync(out, { recursive: true });
     await page.goto(SITE + "#" + places[0].id);

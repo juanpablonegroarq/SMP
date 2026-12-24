@@ -12,14 +12,14 @@ textarea{display:block;width:100%;min-height:400px;padding:20px;border:0;border-
 <textarea id="t" aria-label="Texto del resumen" readonly>Buscando el pronóstico…</textarea>
 <div class="b"><button id="copy" type="button" disabled>Copiar</button><a id="wa" hidden target="_blank" rel="noopener">Enviar por WhatsApp</a></div>
 <p><a href="centro/">Volver a SMP</a></p></main>
-<script src="resumen.js"></script>
+<script src="ajuste.js"></script><script src="resumen.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id), json = async u => { const r = await fetch(u, { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); return r.json(); };
 const link = () => $("wa").href = "https://wa.me/?text=" + encodeURIComponent($("t").value);
 (async () => {
   const rio = await json("datos/rio.json").catch(() => null); let s;
-  try { s = Resumen.text(await json(Resumen.url), { rio }); }
+  try { const [f, otros] = await Promise.all([json(Resumen.url), json(Resumen.urlModelos).catch(() => null)]); s = Resumen.text(Ajuste.firme(f, otros), { rio }); }
   catch (e) { console.error(e); try { s = Resumen.textSmn(await json("datos/smn.json"), { rio }); } catch (e2) { console.error(e2); $("t").value = "No se pudo obtener el pronóstico. Recargá la página en unos minutos."; return; } }
   $("t").value = s; $("t").readOnly = false; $("copy").disabled = false; $("wa").hidden = false; link();
 })();

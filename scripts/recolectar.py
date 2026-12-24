@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Baja los datos del SMN y del INA y los deja en datos/smn.json y datos/rio.json.
+"""Baja los datos del SMN, del INA y del satélite GOES-19 y los deja en datos/smn.json, datos/rio.json y datos/satelite.json.
 
 Hace falta porque esos servicios no están pensados para que un navegador los lea desde otra página.
 Si una fuente falla, se conserva su archivo anterior.
@@ -7,7 +7,9 @@ Si una fuente falla, se conserva su archivo anterior.
 import datetime as dt
 import io
 import json
+import math
 import pathlib
+import re
 import statistics
 import sys
 import time
@@ -18,6 +20,7 @@ import zipfile
 DATOS = pathlib.Path(__file__).resolve().parent.parent / "datos"
 AR = dt.timezone(dt.timedelta(hours=-3))
 SMN = "https://ssl.smn.gob.ar/dpd/zipopendata.php?dato="
+GOES = "https://noaa-goes19.s3.amazonaws.com/"
 INA = "https://alerta.ina.gob.ar/pub/datos/"
 MESES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
 
@@ -183,10 +186,55 @@ def rio():
     return {"escalas": escalas}
 
 
+def pixel(f, lat, lon):
+    """Fila y columna de un punto en la imagen del satélite (proyección geoestacionaria del GOES)."""
+    p = f["goes_imager_projection"].attrs
+    v = lambda x: float(x[0] if getattr(x, "shape", ()) else x)  # noqa: E731
+    a, b, lon0 = v(p["semi_major_axis"]), v(p["semi_minor_axis"]), math.radians(v(p["longitude_of_projection_origin"]))
+    h, la, lo = v(p["perspective_point_height"]) + a, math.radians(lat), math.radians(lon) - lon0
+    c = math.atan(b * b / a / a * math.tan(la))
+    r = b / math.sqrt(1 - (1 - b * b / a / a) * math.cos(c) ** 2)
+    x, y, z = h - r * math.cos(c) * math.cos(lo), r * math.cos(c) * math.sin(lo), r * math.sin(c)
+    angulos = {"y": math.atan(z / x), "x": math.asin(y / math.sqrt(x * x + y * y + z * z))}
+    salida = []
+    for eje in "yx":
+        e = f[eje]
+        inicio, paso = (v(e.attrs["add_offset"]) + v(e.attrs["scale_factor"]) * float(e[0]), v(e.attrs["scale_factor"]) * (float(e[1]) - float(e[0])))
+        salida.append(round((angulos[eje] - inicio) / paso))
+    return salida
+
+
+def satelite():
+    """Porcentaje de nubes sobre cada localidad en la última imagen del GOES-19 (cuadro de unos 10 km)."""
+    import h5py
+
+    ahora, claves = dt.datetime.now(dt.timezone.utc), []
+    for atras in (0, 1):
+        t = ahora - dt.timedelta(hours=atras)
+        claves = re.findall(r"<Key>([^<]+)</Key>", bajar(f"{GOES}?list-type=2&prefix=ABI-L2-ACMF/{t:%Y/%j/%H}/").decode())
+        if claves:
+            break
+    if not claves:
+        raise RuntimeError("no hay imágenes recientes")
+    lugares = re.findall(r'\["([\w-]+)", "[^"]+", "[^"]+", (-?[\d.]+), (-?[\d.]+)', (DATOS.parent / "localidades.js").read_text(encoding="utf-8"))
+    with h5py.File(io.BytesIO(bajar(GOES + claves[-1]))) as f:
+        fin = dt.datetime.fromisoformat(f.attrs["time_coverage_end"].decode()[:19]).replace(tzinfo=dt.timezone.utc)
+        nubes = {}
+        for nombre, lat, lon in lugares:
+            i, j = pixel(f, float(lat), float(lon))
+            # 0 y 1: despejado; 2 y 3: con nubes; 255: sin dato.
+            v = [int(x) for x in f["ACM"][i - 2:i + 3, j - 2:j + 3].ravel() if x <= 3]
+            if len(v) >= 15:
+                nubes[nombre] = round(100 * sum(x >= 2 for x in v) / len(v))
+    if not nubes:
+        raise RuntimeError("la imagen no trae datos sobre las localidades")
+    return {"hora": fin.astimezone(AR).strftime("%Y-%m-%dT%H:%M"), "nubes": nubes}
+
+
 def main():
     DATOS.mkdir(exist_ok=True)
     mal = 0
-    for nombre, f in (("smn", smn), ("rio", rio)):
+    for nombre, f in (("smn", smn), ("rio", rio), ("satelite", satelite)):
         try:
             datos = {"actualizado": dt.datetime.now(AR).isoformat(timespec="minutes"), **f()}
             (DATOS / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -194,7 +242,7 @@ def main():
         except Exception as e:  # noqa: BLE001
             mal += 1
             print(f"Falló {nombre}; queda el archivo anterior. {e}")
-    sys.exit(mal == 2)
+    sys.exit(mal == 3)
 
 
 if __name__ == "__main__":
