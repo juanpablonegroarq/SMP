@@ -32,9 +32,9 @@
   // Tipo de nube según la presión en su tope (hPa) y su espesor óptico, con los límites del proyecto ISCCP de la NASA.
   // Es el tipo más parecido a lo que se ve desde arriba: una nube alta puede tapar otras más bajas.
   const TIPOS = [
-    [440, [[3.6, "Cirrus", "Nubes altas y finas, de hielo. Dejan pasar el sol y no traen lluvia."], [23, "Cirrostratus", "Un velo alto que tapa el sol en parte. A veces anticipa un cambio de tiempo."], [1 / 0, "Posible cumulonimbus", "Nubes muy altas y espesas, como las de tormenta. Mirá el radar."]]],
-    [680, [[3.6, "Altocumulus", "Nubes medias y finas, en grupos. En general no traen lluvia."], [23, "Altostratus", "Una capa media y gris que tapa el sol."], [1 / 0, "Nimbostratus", "Una capa espesa y oscura, típica de la lluvia continua."]]],
-    [1 / 0, [[3.6, "Cumulus", "Nubes bajas y sueltas, de algodón. Con buen tiempo no traen lluvia."], [23, "Stratocumulus", "Nubes bajas en bancos, con algún claro."], [1 / 0, "Stratus", "Una capa baja, gris y pareja. Puede traer llovizna."]]]
+    [440, [[3.6, "Cirrus", "Nubes altas y finas, de hielo. Dejan pasar el sol y suelen indicar buen tiempo, salvo que se vayan engrosando."], [23, "Cirrostratus", "Un velo alto, a veces con un halo alrededor del sol. Suele anticipar un frente, con lluvia en las horas siguientes."], [1 / 0, "Posible cumulonimbus", "Nubes muy altas y espesas, como las de tormenta. Mirá el radar."]]],
+    [680, [[3.6, "Altocumulus", "Nubes medias y finas, en grupos. En general, tiempo estable."], [23, "Altostratus", "Una capa media y gris que tapa el sol. Puede llegar antes de una lluvia leve y pareja."], [1 / 0, "Nimbostratus", "Una capa espesa y oscura, típica de la lluvia larga y pareja, casi siempre sin tormenta."]]],
+    [1 / 0, [[3.6, "Cumulus", "Nubes bajas y sueltas, de algodón. Si se mantienen chatas, buen tiempo; si crecen hacia arriba, puede haber tormenta."], [23, "Stratocumulus", "Nubes bajas en bancos, con algún claro."], [1 / 0, "Stratus", "Una capa baja, gris y pareja. Puede traer llovizna."]]]
   ];
   // De noche el espesor no es confiable: solo se informa la altura.
   const ALTURAS = ["Nubes altas", "Nubes medias", "Nubes bajas"];
@@ -45,12 +45,24 @@
     const t = TIPOS[k][1].find(x => espesor < x[0]);
     return { nombre: t[1], detalle: t[2], fina: espesor < 3.6, alta: k == 0 };
   }
+  // Qué cambió en las últimas 2 a 4 horas: nubes altas que se engrosan, nubes que crecen o cielo que se abre.
+  function cambio(sat, id, dia) {
+    const min = x => (Date.parse(sat.hora) - Date.parse(x.hora)) / 6e4, a = sat.antes?.filter(x => min(x) >= 100 && min(x) <= 260).at(-1);
+    const n0 = a?.nubes?.[id], n1 = sat.nubes[id], t0 = a?.tope?.[id], t1 = sat.tope?.[id];
+    if (n0 == null) return "";
+    const h = Math.round(min(a) / 60), hace = `En las últimas ${h} horas`;
+    if (n0 - n1 >= 50) return `${hace} el cielo se fue abriendo.`;
+    if (!dia || n1 < 50 || t1?.[1] == null) return "";
+    if (t1[0] < 440 && t1[1] >= 23 && (n0 <= 10 || t0?.[0] >= 440)) return `${hace} las nubes crecieron mucho en altura: es una señal de tormenta.`;
+    if (t1[0] < 680 && t1[1] >= 3.6 && (n0 <= 10 || t0?.[0] < 440 && t0[1] != null && t0[1] < 3.6)) return `${hace} el cielo se cubrió con nubes más espesas: puede acercarse un frente.`;
+    return "";
+  }
   // Nubes que ve el satélite sobre la localidad (%), si la imagen tiene menos de 75 minutos.
   function visto(sat, id, dia, ahora = Date.now()) {
     const nubes = sat?.nubes?.[id], edad = ahora - Date.parse(sat?.hora + ":00-03:00");
     if (nubes == null || !(edad < 75 * 60e3)) return null;
     const t = nubes > 10 ? tipo(sat.tope?.[id], dia) : null;
-    return { nubes, hora: sat.hora.slice(11, 16), texto: nubes <= 10 ? "despejado" : nubes < 80 ? "con algunas nubes" : t?.fina ? "cubierto de nubes finas" : "cubierto de nubes", tipo: t };
+    return { nubes, hora: sat.hora.slice(11, 16), texto: nubes <= 10 ? "despejado" : nubes < 80 ? "con algunas nubes" : t?.fina ? "cubierto de nubes finas" : "cubierto de nubes", tipo: t, cambio: cambio(sat, id, dia) };
   }
   // Sin nubes, o solo con cirrus, no puede estar lloviznando.
   const seco = v => !!v && (v.nubes <= 10 || !!v.tipo?.alta && v.tipo.fina);

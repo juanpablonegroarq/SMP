@@ -92,7 +92,7 @@ function showSmn() {
   $("medido").textContent = e ? `Medido por el SMN en ${e.nombre}${km(e) > 25 ? `, a ${n(km(e))} km,` : ""} a las ${e.obs.hora.slice(11, 16)}: ${e.obs.temp.toLocaleString("es-AR")}°, ${e.obs.estado.toLowerCase()}.` : "";
   if (!e && inmet?.id == cur.id && now - inmet.at < 3 * 36e5) $("medido").textContent = `Medido por el INMET en ${inmet.nombre}, a ${inmet.km} km, a las ${inmet.hora}: ${inmet.temp.toLocaleString("es-AR")}°${inmet.mm > 0 ? `, con ${inmet.mm.toLocaleString("es-AR")} mm de lluvia en la última hora` : ""}.`;
   const v = Ajuste.visto(sat, cur.id, data.current.is_day);
-  $("nubes").textContent = v ? `Cielo visto por satélite a las ${v.hora}: ${v.texto}. ${v.tipo ? `${v.tipo.nombre}${v.tipo.detalle ? `: ${v.tipo.detalle[0].toLowerCase()}${v.tipo.detalle.slice(1)}` : "."}` : ""}` : "";
+  $("nubes").textContent = v ? `Cielo visto por satélite a las ${v.hora}: ${v.texto}. ${v.tipo ? `${v.tipo.nombre}${v.tipo.detalle ? `: ${v.tipo.detalle[0].toLowerCase()}${v.tipo.detalle.slice(1)}` : "."}` : ""} ${v.cambio}`.trim() : "";
 }
 // Aviso: lluvia medida por el SMN en la última hora o probable en las próximas 12.
 function rain(e) {

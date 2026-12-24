@@ -240,6 +240,22 @@ def topes(ids):
     return salida
 
 
+def anteriores(hora):
+    """Imágenes de las últimas horas, tomadas del archivo publicado antes, para ver cómo cambian las nubes."""
+    try:
+        previo = json.loads((DATOS / "satelite.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    limite = (dt.datetime.fromisoformat(hora) - dt.timedelta(minutes=260)).strftime("%Y-%m-%dT%H:%M")
+    todas = [*previo.get("antes", []), {k: previo.get(k, {}) for k in ("hora", "nubes", "tope")}]
+    salida = []
+    for x in todas:
+        # Una cada 25 minutos alcanza, aunque se publique más seguido.
+        if limite <= x["hora"] < hora and (not salida or dt.datetime.fromisoformat(x["hora"]) - dt.datetime.fromisoformat(salida[-1]["hora"]) >= dt.timedelta(minutes=25)):
+            salida.append(x)
+    return salida
+
+
 def satelite():
     """Porcentaje de nubes sobre cada localidad en la última imagen del GOES-19 (cuadro de unos 10 km), y su tope."""
     with ultima_imagen("ABI-L2-ACMF") as f:
@@ -258,7 +274,8 @@ def satelite():
     except Exception as e:  # noqa: BLE001
         print("Sin tipo de nubes:", e)
         tope = {}
-    return {"hora": fin.astimezone(AR).strftime("%Y-%m-%dT%H:%M"), "nubes": nubes, "tope": tope}
+    actual = {"hora": fin.astimezone(AR).strftime("%Y-%m-%dT%H:%M"), "nubes": nubes, "tope": tope}
+    return {**actual, "antes": anteriores(actual["hora"])}
 
 
 def camaras():
