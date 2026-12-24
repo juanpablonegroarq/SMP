@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Baja los datos del SMN y del INA y los deja en datos/smn.json y datos/rio.json.
+
+Hace falta porque esos servicios no están pensados para que un navegador los lea desde otra página.
+Si una fuente falla, se conserva su archivo anterior.
+"""
+import datetime as dt
+import io
+import json
+import pathlib
+import statistics
+import sys
+import time
+import urllib.parse
+import urllib.request
+import zipfile
+
+DATOS = pathlib.Path(__file__).resolve().parent.parent / "datos"
+AR = dt.timezone(dt.timedelta(hours=-3))
+SMN = "https://ssl.smn.gob.ar/dpd/zipopendata.php?dato="
+INA = "https://alerta.ina.gob.ar/pub/datos/"
+MESES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+
+# nombre en observaciones, nombre en pronóstico, latitud, longitud
+SMN_ESTACIONES = [
+    ("Aeroparque Buenos Aires", "AEROPARQUE", -34.55, -58.4167),
+    ("Buenos Aires", "BUENOS_AIRES", -34.5833, -58.4833),
+    ("San Fernando", "SAN_FERNANDO", -34.45, -58.5833),
+    ("Campo de Mayo", None, -34.5333, -58.6667),
+    ("El Palomar", "EL_PALOMAR_AERO", -34.6, -58.6),
+    ("Mariano Moreno", "MARIANO_MORENO_AERO", -34.55, -58.7833),
+    ("Merlo", "MERLO_AERO", -34.6833, -58.7333),
+    ("Morón", "MORON_AERO", -34.6667, -58.6333),
+    ("Ezeiza", "EZEIZA_AERO", -34.8167, -58.5333),
+    ("La Plata", "LA_PLATA_AERO", -34.95, -57.8833),
+]
+# Escalas del INA: código, nombre, lat, lon, aguas bajas, alerta y evacuación (m, cero de cada escala)
+ESCALAS = [
+    (52, "San Fernando", -34.4333, -58.55, 0.33, 3.0, 3.5),
+    (53, "San Isidro", -34.4572, -58.5072, 0.3, 3.0, 3.5),
+    (54, "Olivos", -34.5067, -58.4759, 0.2, 3.0, 3.8),
+    (85, "Buenos Aires", -34.5611, -58.3993, 0.21, 3.3, 3.9),
+    (86, "La Plata", -34.8242, -57.8735, 0.3, 2.5, 2.8),
+]
+
+
+def bajar(url):
+    for intento in range(3):
+        try:
+            pedido = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; weather-app)"})
+            with urllib.request.urlopen(pedido, timeout=60) as r:
+                return r.read()
+        except Exception as e:  # noqa: BLE001
+            error = e
+            time.sleep(3 * (intento + 1))
+    raise RuntimeError(f"{url[:90]}: {error}")
+
+
+def texto_smn(dato):
+    with zipfile.ZipFile(io.BytesIO(bajar(SMN + dato))) as z:
+        crudo = z.read(z.namelist()[0])
+    try:
+        return crudo.decode("utf-8")
+    except UnicodeDecodeError:
+        return crudo.decode("latin-1")
+
+
+def numero(s):
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def observaciones(texto):
+    salida = {}
+    for linea in texto.splitlines():
+        c = [x.strip() for x in linea.strip().rstrip("/").split(";")]
+        if len(c) < 10:
+            continue
+        try:
+            d, m, a = c[1].split("-")
+            fecha = f"{int(a)}-{MESES.index(m.lower()) + 1:02d}-{int(d):02d}T{c[2]}"
+        except ValueError:
+            continue
+        salida[c[0]] = {"hora": fecha, "estado": c[3], "temp": numero(c[5]), "humedad": numero(c[7]), "viento": " ".join(c[8].split())}
+    return salida
+
+
+def pronostico(texto):
+    salida, estacion = {}, None
+    for linea in texto.splitlines():
+        s = linea.strip()
+        p = s.replace("|", " ").split()
+        if len(p) == 6 and p[0].count("/") == 2 and p[1].endswith("Hs."):
+            d, m, a = p[0].split("/")
+            mes = next((i for i, n in enumerate(MESES, 1) if n.startswith(m.lower()[:3])), None)
+            t, mm = numero(p[2]), numero(p[5])
+            if estacion and mes and t is not None and -30 < t < 55:
+                salida.setdefault(estacion, {}).setdefault(f"{a}-{mes:02d}-{int(d):02d}", []).append((t, mm if mm is not None and 0 <= mm < 300 else 0))
+        elif s and " " not in s and s[0].isalpha():
+            estacion = s
+    # Solo días casi completos: con pocas horas, la mínima y la máxima engañan.
+    return {e: [{"d": d, "min": min(x[0] for x in v), "max": max(x[0] for x in v), "mm": round(sum(x[1] for x in v), 1)}
+                for d, v in sorted(dias.items()) if len(v) >= 7] for e, dias in salida.items()}
+
+
+def smn():
+    obs, pro = observaciones(texto_smn("tiepre")), pronostico(texto_smn("pron5d"))
+    estaciones = [{"nombre": n, "lat": la, "lon": lo, "obs": obs.get(n), "dias": pro.get(p, [])}
+                  for n, p, la, lo in SMN_ESTACIONES if n in obs or p in pro]
+    if not estaciones:
+        raise RuntimeError("el SMN no devolvió ninguna estación del AMBA")
+    return {"estaciones": estaciones}
+
+
+def ina(ruta, **params):
+    cuerpo = json.loads(bajar(f"{INA}{ruta}&{urllib.parse.urlencode({**params, 'format': 'json'})}"))
+    if isinstance(cuerpo, dict) and isinstance(cuerpo.get("data"), list):
+        return cuerpo["data"]
+    if "No se encontraron" in json.dumps(cuerpo, ensure_ascii=False):
+        return []
+    raise RuntimeError(str(cuerpo)[:150])
+
+
+def agrupar(filas):
+    por_hora = {}
+    for f in filas:
+        if f.get("timestart") and f.get("valor") is not None:
+            por_hora.setdefault(f["timestart"][:16], []).append(float(f["valor"]))
+    return sorted(por_hora.items())
+
+
+def rio():
+    hoy = dt.datetime.now(AR).date()
+    dia = lambda n: (hoy + dt.timedelta(days=n)).isoformat()  # noqa: E731
+    vigentes = {}
+    for s in ina("seriesProno", varId=2, all="false"):
+        cod, emitido = s.get("sitecode"), s.get("forecastdate") or ""
+        if emitido[:10] >= dia(-2) and emitido > vigentes.get(cod, {}).get("forecastdate", ""):
+            vigentes[cod] = s
+    escalas, fallas = [], []
+    for cod, nombre, lat, lon, bajas, alerta, evacuacion in ESCALAS:
+        try:
+            obs = [[t, v[-1]] for t, v in agrupar(ina("datos", timeStart=dia(-1), timeEnd=dia(1), siteCode=cod, varId=2))]
+            e = {"nombre": nombre, "lat": lat, "lon": lon, "bajas": bajas, "alerta": alerta, "evacuacion": evacuacion, "obs": obs}
+            s = vigentes.get(cod)
+            if s:
+                puntos = agrupar(ina("datosProno", siteCode=cod, varId=2, calId=s["calid"], corId=s["corid"], timeStart=dia(0), timeEnd=dia(5)))
+                e["emitido"] = s["forecastdate"][:16]
+                e["prono"] = [[t, round(statistics.median(v), 2), round(min(v), 2), round(max(v), 2)] for t, v in puntos]
+            escalas.append(e)
+        except Exception as ex:  # noqa: BLE001
+            fallas.append(f"{nombre}: {ex}")
+        time.sleep(0.3)
+    if fallas:
+        print("Escalas con error:", "; ".join(fallas))
+    if not any(e["obs"] or e.get("prono") for e in escalas):
+        raise RuntimeError("el INA no devolvió alturas")
+    return {"escalas": escalas}
+
+
+def main():
+    DATOS.mkdir(exist_ok=True)
+    mal = 0
+    for nombre, f in (("smn", smn), ("rio", rio)):
+        try:
+            datos = {"actualizado": dt.datetime.now(AR).isoformat(timespec="minutes"), **f()}
+            (DATOS / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            print(nombre, "actualizado")
+        except Exception as e:  # noqa: BLE001
+            mal += 1
+            print(f"Falló {nombre}; queda el archivo anterior. {e}")
+    sys.exit(mal == 2)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,22 @@
+name: Actualizar datos y publicar
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+  schedule: [{ cron: "7,27,47 * * * *" }]
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: false }
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: pages
+        uses: actions/configure-pages@v5
+      - name: Traer los últimos datos publicados, por si una fuente falla
+        run: for f in smn rio; do curl -sfL "${{ steps.pages.outputs.base_url }}/datos/$f.json" -o "datos/$f.json" || rm -f "datos/$f.json"; done
+      - run: python3 scripts/recolectar.py || true
+      - run: mkdir _site && cp -r *.html *.js *.png *.webmanifest datos _site/
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4
