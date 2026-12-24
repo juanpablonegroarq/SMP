@@ -135,7 +135,7 @@ function drawRain() {
   $("lluvia").hidden = !ok;
   if (!ok) return;
   const total = list.reduce((s, h) => s + h.mm, 0), top = list.reduce((a, b) => b.mm > a.mm ? b : a), pmax = Math.max(...list.map(h => h.p || 0)), hh = t => t.slice(11, 13), end = t => String((+hh(t) + 1) % 24).padStart(2, "0");
-  $("lluvia-t").textContent = total >= .1 ? `Se esperan ${mm(total)} mm en total. Lo más fuerte, entre las ${hh(top.t)} y las ${end(top.t)} h.` : pmax >= 20 ? `${pmax >= 50 ? "Puede llover" : "Lluvia poco probable"} (hasta ${n(pmax)} %), sin una cantidad apreciable en el pronóstico.` : "Sin lluvia prevista.";
+  $("lluvia-t").textContent = total >= .1 ? `Se esperan ${mm(total)} mm en total${top.mm < 1 ? ", muy poca cantidad." : `. Lo más fuerte, entre las ${hh(top.t)} y las ${end(top.t)} h.`}` : pmax >= 20 ? `${pmax >= 50 ? "Puede llover" : "Lluvia poco probable"} (hasta ${n(pmax)} %), sin una cantidad apreciable en el pronóstico.` : "Sin lluvia prevista.";
   ring(list, $("lluvia-t").textContent);
   const show = total >= .1, W = box.clientWidth;
   box.hidden = $("lluvia-k").hidden = !show;
