@@ -4,6 +4,7 @@ const LOCALIDADES = [
   ["centro", "Centro", "CABA", -34.6037, -58.3816],
   ["palermo", "Palermo", "CABA", -34.5780, -58.4265],
   ["caballito", "Caballito", "CABA", -34.6190, -58.4430],
+  ["villa-urquiza", "Villa Urquiza", "CABA", -34.5735, -58.4880],
   ["vicente-lopez", "Vicente López", "Zona norte", -34.5270, -58.4790],
   ["san-isidro", "San Isidro", "Zona norte", -34.4708, -58.5286],
   ["tigre", "Tigre", "Zona norte", -34.4260, -58.5796],
