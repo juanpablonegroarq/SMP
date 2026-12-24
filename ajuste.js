@@ -29,16 +29,38 @@
     });
     return d;
   }
+  // Tipo de nube según la presión en su tope (hPa) y su espesor óptico, con los límites del proyecto ISCCP de la NASA.
+  // Es el tipo más parecido a lo que se ve desde arriba: una nube alta puede tapar otras más bajas.
+  const TIPOS = [
+    [440, [[3.6, "Cirrus", "Nubes altas y finas, de hielo. Dejan pasar el sol y no traen lluvia."], [23, "Cirrostratus", "Un velo alto que tapa el sol en parte. A veces anticipa un cambio de tiempo."], [1 / 0, "Posible cumulonimbus", "Nubes muy altas y espesas, como las de tormenta. Mirá el radar."]]],
+    [680, [[3.6, "Altocumulus", "Nubes medias y finas, en grupos. En general no traen lluvia."], [23, "Altostratus", "Una capa media y gris que tapa el sol."], [1 / 0, "Nimbostratus", "Una capa espesa y oscura, típica de la lluvia continua."]]],
+    [1 / 0, [[3.6, "Cumulus", "Nubes bajas y sueltas, de algodón. Con buen tiempo no traen lluvia."], [23, "Stratocumulus", "Nubes bajas en bancos, con algún claro."], [1 / 0, "Stratus", "Una capa baja, gris y pareja. Puede traer llovizna."]]]
+  ];
+  // De noche el espesor no es confiable: solo se informa la altura.
+  const ALTURAS = ["Nubes altas", "Nubes medias", "Nubes bajas"];
+  function tipo(tope, dia) {
+    if (!tope) return null;
+    const [hpa, espesor] = tope, k = TIPOS.findIndex(x => hpa < x[0]);
+    if (!dia || espesor == null) return { nombre: ALTURAS[k], detalle: "" };
+    const t = TIPOS[k][1].find(x => espesor < x[0]);
+    return { nombre: t[1], detalle: t[2], fina: espesor < 3.6, alta: k == 0 };
+  }
   // Nubes que ve el satélite sobre la localidad (%), si la imagen tiene menos de 75 minutos.
-  function visto(sat, id, ahora = Date.now()) {
+  function visto(sat, id, dia, ahora = Date.now()) {
     const nubes = sat?.nubes?.[id], edad = ahora - Date.parse(sat?.hora + ":00-03:00");
-    return nubes == null || !(edad < 75 * 60e3) ? null : { nubes, hora: sat.hora.slice(11, 16), texto: nubes <= 10 ? "despejado" : nubes < 80 ? "con algunas nubes" : "con nubes" };
+    if (nubes == null || !(edad < 75 * 60e3)) return null;
+    const t = nubes > 10 ? tipo(sat.tope?.[id], dia) : null;
+    return { nubes, hora: sat.hora.slice(11, 16), texto: nubes <= 10 ? "despejado" : nubes < 80 ? "con algunas nubes" : t?.fina ? "cubierto de nubes finas" : "cubierto de nubes", tipo: t };
   }
-  // Código del tiempo de ahora. Sin nubes no puede llover; con nubes, la lluvia del pronóstico queda.
+  // Sin nubes, o solo con cirrus, no puede estar lloviznando.
+  const seco = v => !!v && (v.nubes <= 10 || !!v.tipo?.alta && v.tipo.fina);
+  // Código del tiempo de ahora. Con otras nubes, la lluvia del pronóstico queda.
   function ahora(codigo, v) {
-    if (!v || codigo == null) return codigo;
-    if (v.nubes <= 10) return codigo == 45 || codigo == 48 || codigo >= 95 ? codigo : v.nubes ? 1 : 0;
-    return codigo <= 1 ? 2 : codigo == 3 && v.nubes < 80 ? 2 : codigo;
+    if (!v || codigo == null || codigo == 45 || codigo == 48 || codigo >= 95) return codigo;
+    if (v.nubes <= 10) return v.nubes ? 1 : 0;
+    if (seco(v)) return 2;
+    if (codigo > 3) return codigo;
+    return v.nubes < 80 ? 2 : v.tipo?.fina === false ? 3 : Math.max(codigo, 2);
   }
-  root.Ajuste = { MODELOS, firme, visto, ahora, cielo };
+  root.Ajuste = { MODELOS, firme, visto, ahora, seco, cielo };
 })(globalThis);

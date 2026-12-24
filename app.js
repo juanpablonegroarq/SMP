@@ -37,15 +37,15 @@ function headline(h, raining) {
   return !r ? (raining ? "Más tarde, sin lluvia prevista." : "Sin lluvia prevista en las próximas 24 horas.") : r.i == 0 ? (raining ? "Sigue en las próximas horas." : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
 }
 function render() {
-  const c = data.current, H = data.hourly, D = data.daily, seen = Ajuste.visto(sat, cur.id), w = wx(Ajuste.ahora(c.weather_code, seen));
+  const c = data.current, H = data.hourly, D = data.daily, seen = Ajuste.visto(sat, cur.id, c.is_day), w = wx(Ajuste.ahora(c.weather_code, seen));
   // Al abrir sin conexión, las horas ya pasadas no se muestran.
   const nowKey = new Date().toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T").slice(0, 13);
   let i = H.time.findIndex(t => t.slice(0, 13) >= nowKey);
   if (i < 0) i = H.time.length;
   // Open-Meteo da la lluvia de la hora anterior: la de las 14 cae entre las 13 y las 14. Por eso se toma la hora siguiente.
   hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j + 1], c: H.weather_code[i + j + 1], mm: H.precipitation?.[i + j + 1], w: H.wind_speed_10m[i + j], d: H.wind_direction_10m[i + j], g: H.wind_gusts_10m?.[i + j + 1] }));
-  // Si el satélite ve el cielo despejado, la llovizna prevista para esta hora no se muestra.
-  if (seen?.nubes <= 10 && hours[0]?.c > 50 && hours[0].c < 95 && !(hours[0].mm >= 1)) Object.assign(hours[0], { c: seen.nubes ? 1 : 0, mm: 0 });
+  // Si el satélite ve el cielo despejado o solo cirrus, la llovizna prevista para esta hora no se muestra.
+  if (Ajuste.seco(seen) && hours[0]?.c > 50 && hours[0].c < 95 && !(hours[0].mm >= 1)) Object.assign(hours[0], { c: Ajuste.ahora(0, seen), mm: 0 });
   const d0 = D.time.indexOf(nowKey.slice(0, 10));
   if (!hours.length || d0 < 0) return false;
   $("hero").className = { lluvia: "agua", nieve: "gris", rayo: "agua", nube: "gris", niebla: "gris" }[w.k] || (c.is_day ? "" : "noche");
@@ -91,12 +91,12 @@ function showSmn() {
   rain(e);
   $("medido").textContent = e ? `Medido por el SMN en ${e.nombre}${km(e) > 25 ? `, a ${n(km(e))} km,` : ""} a las ${e.obs.hora.slice(11, 16)}: ${e.obs.temp.toLocaleString("es-AR")}°, ${e.obs.estado.toLowerCase()}.` : "";
   if (!e && inmet?.id == cur.id && now - inmet.at < 3 * 36e5) $("medido").textContent = `Medido por el INMET en ${inmet.nombre}, a ${inmet.km} km, a las ${inmet.hora}: ${inmet.temp.toLocaleString("es-AR")}°${inmet.mm > 0 ? `, con ${inmet.mm.toLocaleString("es-AR")} mm de lluvia en la última hora` : ""}.`;
-  const v = Ajuste.visto(sat, cur.id);
-  if (v) $("medido").textContent += ` Cielo visto por satélite a las ${v.hora}: ${v.texto}.`;
+  const v = Ajuste.visto(sat, cur.id, data.current.is_day);
+  $("nubes").textContent = v ? `Cielo visto por satélite a las ${v.hora}: ${v.texto}. ${v.tipo ? `${v.tipo.nombre}${v.tipo.detalle ? `: ${v.tipo.detalle[0].toLowerCase()}${v.tipo.detalle.slice(1)}` : "."}` : ""}` : "";
 }
 // Aviso: lluvia medida por el SMN en la última hora o probable en las próximas 12.
 function rain(e) {
-  const code = Ajuste.ahora(data.current.weather_code, Ajuste.visto(sat, cur.id)), r = nextRain(hours.slice(0, 12)), falling = ["lluvia", "nieve", "rayo"].includes(wx(code).k);
+  const code = Ajuste.ahora(data.current.weather_code, Ajuste.visto(sat, cur.id, data.current.is_day)), r = nextRain(hours.slice(0, 12)), falling = ["lluvia", "nieve", "rayo"].includes(wx(code).k);
   const seen = e && km(e) <= 25 && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 1.5 * 36e5 && /lluvia|llovizna|tormenta|chaparr/i.test(e.obs.estado) && !/hora anterior/i.test(e.obs.estado);
   $("aviso").className = seen || falling || r?.sure && r.i < 6 ? "si" : "";
   $("aviso").textContent = seen ? `Llueve: el SMN lo midió en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}.` : falling ? `${wx(code).t} en ${cur.nombre}, según el pronóstico.` : r ? `${r.text} en ${cur.nombre} ${r.i ? r.at : "en esta hora"} (${n(r.p)} %). Mirá el radar.` : `El pronóstico no da lluvia en ${cur.nombre} en las próximas 12 horas. Mirá el radar por si ya se acerca.`;
@@ -175,7 +175,7 @@ async function load() {
   }
 }
 function drawZones(now) {
-  $("zones").innerHTML = zones.map(z => `<div><h3>${z}</h3>${LOCALIDADES.map((l, i) => { const c = now?.[i]?.current, code = c && Ajuste.ahora(c.weather_code > 50 && c.weather_code < 58 && c.precipitation < .1 ? Ajuste.cielo(c.cloud_cover) : c.weather_code, Ajuste.visto(sat, l.id)); return l.zona != z ? "" : `<a href="${l.id}/" data-id="${l.id}"${l == cur ? ' aria-current="true"' : ""}><span>${l.nombre}</span>${c ? svg(code, c.is_day) : ""}<b>${c ? n(c.temperature_2m) + "°" : "–"}</b></a>`; }).join("")}</div>`).join("");
+  $("zones").innerHTML = zones.map(z => `<div><h3>${z}</h3>${LOCALIDADES.map((l, i) => { const c = now?.[i]?.current, code = c && Ajuste.ahora(c.weather_code > 50 && c.weather_code < 58 && c.precipitation < .1 ? Ajuste.cielo(c.cloud_cover) : c.weather_code, Ajuste.visto(sat, l.id, c.is_day)); return l.zona != z ? "" : `<a href="${l.id}/" data-id="${l.id}"${l == cur ? ' aria-current="true"' : ""}><span>${l.nombre}</span>${c ? svg(code, c.is_day) : ""}<b>${c ? n(c.temperature_2m) + "°" : "–"}</b></a>`; }).join("")}</div>`).join("");
 }
 let now, zoneTick = 0;
 // Una consulta por localidad: se repite cada media hora para no agotar el límite diario de Open-Meteo.

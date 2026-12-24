@@ -210,19 +210,39 @@ def lugares():
     return [(i, float(la), float(lo)) for i, la, lo in re.findall(r'\["([\w-]+)", "[^"]+", "[^"]+", (-?[\d.]+), (-?[\d.]+)', texto)]
 
 
-def satelite():
-    """Porcentaje de nubes sobre cada localidad en la última imagen del GOES-19 (cuadro de unos 10 km)."""
+def ultima_imagen(producto):
+    """Último archivo del GOES-19 de ese producto, abierto."""
     import h5py
 
-    ahora, claves = dt.datetime.now(dt.timezone.utc), []
     for atras in (0, 1):
-        t = ahora - dt.timedelta(hours=atras)
-        claves = re.findall(r"<Key>([^<]+)</Key>", bajar(f"{GOES}?list-type=2&prefix=ABI-L2-ACMF/{t:%Y/%j/%H}/").decode())
+        t = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=atras)
+        claves = re.findall(r"<Key>([^<]+)</Key>", bajar(f"{GOES}?list-type=2&prefix={producto}/{t:%Y/%j/%H}/").decode())
         if claves:
-            break
-    if not claves:
-        raise RuntimeError("no hay imágenes recientes")
-    with h5py.File(io.BytesIO(bajar(GOES + claves[-1]))) as f:
+            return h5py.File(io.BytesIO(bajar(GOES + claves[-1])))
+    raise RuntimeError(f"no hay imágenes recientes de {producto}")
+
+
+def topes(ids):
+    """Presión en el tope de las nubes (hPa) y espesor óptico: la mediana de los puntos con nubes cercanos."""
+    salida = {}
+    with ultima_imagen("ABI-L2-CTPF") as presion, ultima_imagen("ABI-L2-CODF") as espesor:
+        def mediana(f, dato, lat, lon, n):
+            i, j = pixel(f, lat, lon)
+            d = f[dato]
+            escala = float(d.attrs["scale_factor"][0])
+            v = [int(x) * escala for x in d[i - n:i + n + 1, j - n:j + n + 1].ravel() if 0 < x < 65535]
+            return round(statistics.median(v), 1) if v else None
+
+        for nombre, lat, lon in ids:
+            p = mediana(presion, "PRES", lat, lon, 1)
+            if p:
+                salida[nombre] = [round(p), mediana(espesor, "COD", lat, lon, 1)]
+    return salida
+
+
+def satelite():
+    """Porcentaje de nubes sobre cada localidad en la última imagen del GOES-19 (cuadro de unos 10 km), y su tope."""
+    with ultima_imagen("ABI-L2-ACMF") as f:
         fin = dt.datetime.fromisoformat(f.attrs["time_coverage_end"].decode()[:19]).replace(tzinfo=dt.timezone.utc)
         nubes = {}
         for nombre, lat, lon in lugares():
@@ -233,7 +253,12 @@ def satelite():
                 nubes[nombre] = round(100 * sum(x >= 2 for x in v) / len(v))
     if not nubes:
         raise RuntimeError("la imagen no trae datos sobre las localidades")
-    return {"hora": fin.astimezone(AR).strftime("%Y-%m-%dT%H:%M"), "nubes": nubes}
+    try:
+        tope = topes([x for x in lugares() if nubes.get(x[0], 0) > 10])
+    except Exception as e:  # noqa: BLE001
+        print("Sin tipo de nubes:", e)
+        tope = {}
+    return {"hora": fin.astimezone(AR).strftime("%Y-%m-%dT%H:%M"), "nubes": nubes, "tope": tope}
 
 
 def camaras():

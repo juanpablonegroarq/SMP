@@ -45,7 +45,7 @@ section{padding-block:38px}.band{background:var(--band)}
 .parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:22px;border-top:1px solid var(--line);padding-top:16px}.parts svg{width:52px;height:52px;display:block}.parts b{display:block;font-size:26px;font-weight:800}.parts span{display:block;color:var(--soft)}
 .note{color:var(--soft);font-size:15px;margin-top:14px;max-width:70ch}.note a,.links a{color:inherit}
 #rio-f,#mar-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:22px;margin-block:20px}#rio-f b,#mar-f b{display:block;font-size:26px;font-weight:800}#rio-f span,#mar-f span{color:var(--soft)}#rio.alerta #rio-t{color:var(--temp)}#rio-loc{background:var(--bg)}
-.day small{grid-column:1/-1;color:var(--soft);font-size:14px;margin:-8px 0 10px}#viento:empty,#medido:empty{display:none}
+.day small{grid-column:1/-1;color:var(--soft);font-size:14px;margin:-8px 0 10px}#viento:empty,#medido:empty,#nubes:empty{display:none}
 iframe{width:100%;height:min(75vh,480px);border:0;display:block}.links{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:14px;line-height:32px}
 details{margin-top:14px}summary{cursor:pointer;min-height:44px;line-height:44px}table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:6px;border-top:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
 footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inherit}footer p+p{margin-top:8px}
@@ -62,7 +62,7 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 <path fill="#081a2c" opacity=".8" d="M0 158h1200v32H0z"/><path stroke="#fff" opacity=".3" stroke-width="2" d="M80 172h160M330 180h110M560 172h200M850 181h90M1000 171h130"/></svg></header>
 <div id="note" role="status"></div><div id="aviso" role="status" class=""></div>
 <main id="main" hidden>
-<section class="band"><div class="in"><div id="facts"></div><p id="medido"></p></div></section>
+<section class="band"><div class="in"><div id="facts"></div><p id="medido"></p><p id="nubes"></p></div></section>
 <section id="lluvia"><div class="in"><h2>Lluvia en las próximas 12 horas</h2><p id="lluvia-t"></p><div id="lluvia-c" class="ch"></div>
 <p class="note">En las barras, milímetros por hora; debajo, la hora y la probabilidad en %.</p></div></section>
 <section><div class="in"><h2>Pronóstico</h2><div class="tabs" id="tabs"><button type="button" data-v="hora">Por hora</button><button type="button" data-v="dia">Por día</button><button type="button" data-v="tres">3 días</button><button type="button" data-v="semana">1 semana</button></div>
