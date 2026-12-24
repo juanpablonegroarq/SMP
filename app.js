@@ -150,7 +150,10 @@ function go(first) {
   store.set("smp:ultima", cur.id); $("loc").value = cur.id; document.title = `${cur.nombre}: SMP`;
   $("place").textContent = cur.nombre; $("temp").textContent = "–°"; $("say").textContent = "Buscando el tiempo…"; $("meta").textContent = ""; $("main").hidden = true;
   $("aviso").textContent = ""; $("aviso").className = "";
-  $("links").innerHTML = [["Ventusky", `https://www.ventusky.com/?p=${cur.lat};${cur.lon};9&l=radar`], ["Windguru", "https://www.windguru.cz/"], ["AccuWeather", "https://www.accuweather.com/"], ["Radar del SMN", "https://www.smn.gob.ar/radar"]].map(l => `<a href="${l[1]}">${l[0]}</a>`).join("");
+  const br = cur.zona == "Brasil";
+  $("oficial").href = br ? "https://portal.inmet.gov.br/" : "https://www.smn.gob.ar/alertas";
+  $("oficial").textContent = br ? "Instituto Nacional de Meteorología de Brasil (INMET)" : "Servicio Meteorológico Nacional";
+  $("links").innerHTML = [["Ventusky", `https://www.ventusky.com/?p=${cur.lat};${cur.lon};9&l=radar`], ["Windguru", "https://www.windguru.cz/"], ["AccuWeather", "https://www.accuweather.com/"], ...(br ? [] : [["Radar del SMN", "https://www.smn.gob.ar/radar"]])].map(l => `<a href="${l[1]}">${l[0]}</a>`).join("");
   drawZones(now); load(); Rio.go(cur); ventusky(); if (!first) scrollTo(0, 0);
 }
 async function loadSmn() {
