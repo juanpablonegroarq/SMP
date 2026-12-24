@@ -1,5 +1,5 @@
 // Guarda la app para abrirla sin conexión. Los datos del tiempo no pasan por acá.
-const CACHE = "smp-1";
+const CACHE = "smp-2";
 const FILES = ["./", "index.html", "localidades.js", "app.js", "rio.js", "manifest.webmanifest", "icon-192.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(
