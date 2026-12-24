@@ -3,16 +3,18 @@
 const Camaras = (() => {
   const $ = id => document.getElementById(id);
   const YT = "https://www.youtube-nocookie.com/embed/";
-  // Con "live_stream?channel=" se ve lo que el canal emite en vivo, aunque cambie el video.
+  // Si un canal empieza otra transmisión, cambia el código del video: el enlace "web" lleva a la vigente.
   const FIJAS = [
     { id: "paseos", nombre: "Villa Pueyrredón", lat: -34.581, lon: -58.503, ver: YT + "xoyKM6BQceM", de: "Gentileza Paseos y Turismo", web: "https://www.youtube.com/watch?v=xoyKM6BQceM" },
-    { id: "uade", nombre: "9 de Julio, UADE", lat: -34.6169, lon: -58.3816, ver: YT + "live_stream?channel=UCJbgNz5VfETvD_wd4KiF2yQ", de: "UADE", web: "https://www.youtube.com/channel/UCJbgNz5VfETvD_wd4KiF2yQ/live" },
-    { id: "mardelsud", nombre: "Mar del Sud", lat: -38.3417, lon: -57.9917, ver: YT + "live_stream?channel=UCBeVyugrRCdu9TYwQlf1aLQ", de: "Mar del Sud", web: "https://www.youtube.com/channel/UCBeVyugrRCdu9TYwQlf1aLQ/live" }
+    { id: "uade", nombre: "9 de Julio, UADE", lat: -34.6169, lon: -58.3816, ver: YT + "BSVP7Z0sO2g", de: "UADE", web: "https://www.youtube.com/channel/UCJbgNz5VfETvD_wd4KiF2yQ/live" },
+    { id: "mardelsud", nombre: "Mar del Sud", lat: -38.3417, lon: -57.9917, ver: YT + "KGnQshzrwNs", de: "Mar del Sud", web: "https://www.youtube.com/channel/UCBeVyugrRCdu9TYwQlf1aLQ/live" }
   ];
+  // Cámaras de Windy que no muestran el cielo.
+  const SIN_CIELO = [1691337947];
   let lista = [], cur, vista;
   const km = c => Math.hypot(c.lat - cur.lat, (c.lon - cur.lon) * Math.cos(cur.lat * Math.PI / 180)) * 111;
   // Más lejos de 30 km, el cielo ya puede ser otro.
-  const cerca = () => [...FIJAS, ...lista.filter(c => c.ver.startsWith("https://webcams.windy.com/"))].filter(c => km(c) <= 30).sort((a, b) => km(a) - km(b)).slice(0, 5);
+  const cerca = () => [...FIJAS, ...lista.filter(c => c.ver.startsWith("https://webcams.windy.com/") && !SIN_CIELO.includes(c.id))].filter(c => km(c) <= 30).sort((a, b) => km(a) - km(b)).slice(0, 5);
   function mostrar() {
     if (!cur) return;
     const cs = cerca();
