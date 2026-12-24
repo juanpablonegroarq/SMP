@@ -34,7 +34,7 @@ function nextRain(list) {
 }
 function headline(h, raining) {
   const r = nextRain(h.slice(0, 24));
-  return !r ? "Sin lluvia prevista en las próximas 24 horas." : r.i == 0 ? (raining ? "Sigue la lluvia en esta hora." : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
+  return !r ? (raining ? "Más tarde, sin lluvia prevista." : "Sin lluvia prevista en las próximas 24 horas.") : r.i == 0 ? (raining ? "Sigue la lluvia en esta hora." : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
 }
 function render() {
   const c = data.current, H = data.hourly, D = data.daily, w = wx(c.weather_code);
