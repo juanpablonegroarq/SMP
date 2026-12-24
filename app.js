@@ -59,8 +59,8 @@ function render() {
 }
 const dayName = (d, k) => k == 0 ? "Hoy" : k == 1 ? "Mañana" : new Date(d.t + "T12:00").toLocaleDateString("es-AR", { weekday: "short", day: "numeric" });
 const km = e => Math.hypot(e.lat - cur.lat, (e.lon - cur.lon) * Math.cos(cur.lat * Math.PI / 180)) * 111;
-// Estación más cercana, hasta 80 km: más lejos no representa a la localidad.
-const nearest = list => list.filter(e => km(e) <= 80).sort((a, b) => km(a) - km(b))[0];
+// Estación más cercana, hasta 100 km: más lejos no representa a la localidad.
+const nearest = list => list.filter(e => km(e) <= 100).sort((a, b) => km(a) - km(b))[0];
 
 function showView() {
   if (!["hora", "dia", "tres", "semana"].includes(view)) view = "hora";
@@ -87,7 +87,7 @@ function showView() {
 function showSmn() {
   const now = Date.now(), fresh = smn?.estaciones.filter(e => e.obs?.temp != null && now - Date.parse(e.obs.hora + ":00-03:00") < 3 * 36e5) || [], e = nearest(fresh);
   rain(e);
-  $("medido").textContent = e ? `Medido por el SMN en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}: ${e.obs.temp.toLocaleString("es-AR")}°, ${e.obs.estado.toLowerCase()}.` : "";
+  $("medido").textContent = e ? `Medido por el SMN en ${e.nombre}${km(e) > 25 ? `, a ${n(km(e))} km,` : ""} a las ${e.obs.hora.slice(11, 16)}: ${e.obs.temp.toLocaleString("es-AR")}°, ${e.obs.estado.toLowerCase()}.` : "";
   if (!e && inmet?.id == cur.id && now - inmet.at < 3 * 36e5) $("medido").textContent = `Medido por el INMET en ${inmet.nombre}, a ${inmet.km} km, a las ${inmet.hora}: ${inmet.temp.toLocaleString("es-AR")}°${inmet.mm > 0 ? `, con ${inmet.mm.toLocaleString("es-AR")} mm de lluvia en la última hora` : ""}.`;
 }
 // Aviso: lluvia medida por el SMN en la última hora o probable en las próximas 12.
@@ -168,10 +168,12 @@ async function load() {
 function drawZones(now) {
   $("zones").innerHTML = zones.map(z => `<div><h3>${z}</h3>${LOCALIDADES.map((l, i) => { const c = now?.[i]?.current; return l.zona != z ? "" : `<a href="#${l.id}"${l == cur ? ' aria-current="true"' : ""}><span>${l.nombre}</span>${c ? svg(c.weather_code, c.is_day) : ""}<b>${c ? n(c.temperature_2m) + "°" : "–"}</b></a>`; }).join("")}</div>`).join("");
 }
-let now;
+let now, zoneTick = 0;
+// Una consulta por localidad: se repite cada media hora para no agotar el límite diario de Open-Meteo.
 async function loadZones() {
+  zoneTick = Date.now();
   try { const r = await api({ latitude: LOCALIDADES.map(l => l.lat), longitude: LOCALIDADES.map(l => l.lon), current: "temperature_2m,weather_code,is_day" }); now = [].concat(r); }
-  catch (e) { console.error(e); now = null; }
+  catch (e) { console.error(e); zoneTick = 0; }
   drawZones(now);
 }
 function go(first) {
@@ -232,7 +234,7 @@ $("s-copy").onclick = async () => {
 $("s-more").onclick = () => { menu(false); navigator.share({ title: "SMP", ...shared() }).catch(() => {}); };
 document.addEventListener("click", e => { if (!$("sbox").contains(e.target)) menu(false); });
 document.addEventListener("keydown", e => { if (e.key == "Escape" && !$("smenu").hidden) { menu(false); $("share").focus(); } });
-const refresh = () => { tick = Date.now(); load(); loadZones(); loadSmn(); loadInmet(); Rio.refresh(); };
+const refresh = () => { tick = Date.now(); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); loadSmn(); loadInmet(); Rio.refresh(); };
 const ro = new ResizeObserver(() => { draw(); drawRain(); }); ro.observe($("chart")); ro.observe($("lluvia-c"));
 showView(); go(true); loadZones(); loadSmn(); Rio.refresh(); tick = Date.now();
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
