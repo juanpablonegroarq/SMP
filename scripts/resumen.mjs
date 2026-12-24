@@ -1,0 +1,14 @@
+// Escribe el resumen de hoy en la terminal: node scripts/resumen.mjs
+// Antes conviene correr scripts/recolectar.py, que baja los datos del SMN y del río.
+import fs from "node:fs";
+await import("../resumen.js");
+const leer = f => { try { return JSON.parse(fs.readFileSync(new URL("../datos/" + f, import.meta.url))); } catch { return null; } };
+const rio = leer("rio.json"), smn = leer("smn.json");
+try {
+  const r = await fetch(Resumen.url, { signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw Error("Open-Meteo respondió " + r.status);
+  console.log(Resumen.text(await r.json(), { rio }));
+} catch (e) {
+  console.error("Se usa el SMN:", e.message);
+  console.log(Resumen.textSmn(smn, { rio }));
+}
