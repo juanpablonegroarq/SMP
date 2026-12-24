@@ -170,7 +170,7 @@ async function load() {
   }
 }
 function drawZones(now) {
-  $("zones").innerHTML = zones.map(z => `<div><h3>${z}</h3>${LOCALIDADES.map((l, i) => { const c = now?.[i]?.current; return l.zona != z ? "" : `<a href="#${l.id}"${l == cur ? ' aria-current="true"' : ""}><span>${l.nombre}</span>${c ? svg(c.weather_code, c.is_day) : ""}<b>${c ? n(c.temperature_2m) + "°" : "–"}</b></a>`; }).join("")}</div>`).join("");
+  $("zones").innerHTML = zones.map(z => `<div><h3>${z}</h3>${LOCALIDADES.map((l, i) => { const c = now?.[i]?.current; return l.zona != z ? "" : `<a href="${l.id}/" data-id="${l.id}"${l == cur ? ' aria-current="true"' : ""}><span>${l.nombre}</span>${c ? svg(c.weather_code, c.is_day) : ""}<b>${c ? n(c.temperature_2m) + "°" : "–"}</b></a>`; }).join("")}</div>`).join("");
 }
 let now, zoneTick = 0;
 // Una consulta por localidad: se repite cada media hora para no agotar el límite diario de Open-Meteo.
@@ -180,8 +180,16 @@ async function loadZones() {
   catch (e) { console.error(e); zoneTick = 0; }
   drawZones(now);
 }
+// Cada localidad tiene su dirección, /SMP/tigre/, para que al compartirla se vea su portada. Las viejas, /SMP/#tigre, siguen andando.
+const ROOT = new URL(document.baseURI).pathname;
+function visit(id) {
+  if (id == cur?.id) return;
+  try { history.pushState(null, "", ROOT + id + "/"); } catch { location.hash = id; return; }
+  go();
+}
 function go(first) {
-  const next = find(location.hash.slice(1)) || (first && find(store.get("smp:ultima"))) || cur || LOCALIDADES[0];
+  const inPath = location.pathname.startsWith(ROOT) && find(location.pathname.slice(ROOT.length).split("/")[0]), next = find(location.hash.slice(1)) || inPath || (first && find(store.get("smp:ultima"))) || cur || LOCALIDADES[0];
+  if (inPath != next || location.hash || location.search) try { history.replaceState(null, "", ROOT + next.id + "/"); } catch {}
   if (next == cur) return;
   cur = next; data = null; hours = [];
   store.set("smp:ultima", cur.id); $("loc").value = cur.id; document.title = `${cur.nombre}: SMP`;
@@ -217,10 +225,12 @@ function ventusky() {
 }
 $("tabs").onclick = e => { const v = e.target.dataset.v; if (!v) return; view = v; store.set("smp:vista", v); showView(); draw(); };
 $("dsel").onclick = e => { const k = e.target.dataset.k; if (k == null) return; dayAt = +k; showView(); $("dsel").children[k].focus(); };
-$("loc").onchange = e => location.hash = e.target.value;
+$("loc").onchange = e => visit(e.target.value);
+$("zones").onclick = e => { const a = e.target.closest("a"); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); visit(a.dataset.id); };
 addEventListener("hashchange", () => go());
-// Menú para compartir: el texto lleva el tiempo de la localidad elegida y su enlace.
-const shared = () => ({ url: location.origin + location.pathname + "#" + cur.id, text: data ? `${cur.nombre}: ${n(data.current.temperature_2m)}°. ${$("say").textContent}` : `El tiempo en ${cur.nombre}` });
+addEventListener("popstate", () => go());
+// Menú para compartir: el texto lleva el tiempo de la localidad elegida y su enlace. La hora en el enlace evita que WhatsApp repita una portada vieja.
+const shared = () => ({ url: new URL(`${cur.id}/?h=${new Date().toLocaleString("sv-SE", { timeZone: TZ }).replace(/\D/g, "").slice(4, 10)}`, document.baseURI).href, text: data ? `${cur.nombre}: ${n(data.current.temperature_2m)}°. ${$("say").textContent}` : `El tiempo en ${cur.nombre}` });
 function menu(open) {
   $("smenu").hidden = !open; $("share").setAttribute("aria-expanded", open);
   if (!open) return;

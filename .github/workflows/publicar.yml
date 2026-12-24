@@ -22,6 +22,11 @@ jobs:
           cp -r *.html *.js *.png *.webmanifest datos _site/
           sed -i -E "s/src=\"([a-z]+)\.js\"/src=\"\1.js?v=${GITHUB_SHA::7}\"/g" _site/index.html _site/resumen.html
           grep -c "?v=" _site/index.html
+      - name: Crear la portada y la página de cada localidad
+        run: |
+          npm install --no-save --no-package-lock --silent playwright-core@1 || true
+          timeout 240 node scripts/portadas.mjs _site || true
+          node scripts/paginas.mjs _site
       - uses: actions/upload-pages-artifact@v5
       - id: deploy
         uses: actions/deploy-pages@v5

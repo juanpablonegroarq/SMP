@@ -1,6 +1,6 @@
 // Arma el texto del resumen diario de CABA. Lo usan resumen.html y scripts/resumen.mjs.
 (root => {
-  const TZ = "America/Argentina/Buenos_Aires", LINK = "https://juanpablonegroarq.github.io/SMP/#centro";
+  const TZ = "America/Argentina/Buenos_Aires", LINK = "https://juanpablonegroarq.github.io/SMP/centro/";
   const url = "https://api.open-meteo.com/v1/forecast?latitude=-34.6037&longitude=-58.3816&forecast_days=4&timezone=" + encodeURIComponent(TZ) +
     "&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,wind_direction_10m_dominant,wind_gusts_10m_max,sunset";
   const NAMES = [[[0], "despejado"], [[1], "mayormente despejado"], [[2], "parcialmente nublado"], [[3], "nublado"], [[45, 48], "niebla"], [[51, 53, 55, 56, 57], "llovizna"], [[61, 63, 65, 66, 67, 80, 81, 82], "lluvia"], [[71, 73, 75, 77, 85, 86], "nieve"], [[95, 96, 97, 99], "tormenta"]];

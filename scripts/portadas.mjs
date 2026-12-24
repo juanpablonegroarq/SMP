@@ -1,0 +1,76 @@
+// Crea la portada de cada localidad (og/<id>.jpg), la imagen que muestra WhatsApp al compartir su enlace.
+// Abre la propia app con el pronóstico del momento y saca una foto de la portada.
+// Uso: node scripts/portadas.mjs _site (necesita playwright-core y Chrome)
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright-core");
+const site = process.argv[2], SITE = "https://juanpablonegroarq.github.io/SMP/", out = path.join(site, "og");
+const places = new Function(fs.readFileSync(path.join(site, "localidades.js"), "utf8") + ";return LOCALIDADES")();
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png" };
+const CSS = `body>*:not(#hero),#loc,#sbox{display:none!important}
+#hero{height:630px}#hero .in{position:static;max-width:none;padding:0}
+.top h1{position:absolute;z-index:2;left:70px;top:52px;font-size:120px;line-height:1;letter-spacing:-.02em}
+#now{display:block;margin:0;text-align:left}#now>div:last-child{position:absolute;z-index:2;left:70px;top:206px;width:560px}
+#place{font-size:58px;font-weight:800;line-height:1.05}#place::before{content:"Pronóstico para";display:block;font-size:38px;font-weight:600;margin-bottom:6px}
+#say{font-size:32px;margin-top:20px}#meta{font-size:22px;margin-top:8px}
+#disc{position:absolute;z-index:2;right:44px;top:22px;width:530px}#sky{width:92px;height:92px}#temp{font-size:138px}#sens{font-size:25px}#scene{opacity:.75}`;
+
+let batch;
+// Un solo pedido con todas las localidades, con las mismas variables que pide la app.
+async function forecast(params) {
+  const q = new URLSearchParams(params);
+  q.set("latitude", places.map(p => p.lat).join()); q.set("longitude", places.map(p => p.lon).join());
+  for (let i = 1; ; i++) {
+    try {
+      const r = await fetch("https://api.open-meteo.com/v1/forecast?" + q, { signal: AbortSignal.timeout(40000) });
+      if (!r.ok) throw Error("Open-Meteo respondió " + r.status);
+      return await r.json();
+    } catch (e) { if (i == 3) throw e; await new Promise(r => setTimeout(r, 5000 * i)); }
+  }
+}
+// Probabilidad más alta de las próximas 12 horas. Cada valor corresponde a la hora anterior.
+function chance(d) {
+  const i = d.hourly.time.findIndex(t => t.slice(0, 13) >= d.current.time.slice(0, 13));
+  return Math.max(...d.hourly.precipitation_probability.slice(i + 1, i + 13).map(v => v ?? 0));
+}
+async function draw() {
+  const browser = await chromium.launch(process.env.PLAYWRIGHT ? {} : { channel: "chrome" });
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 1200, height: 630 }, serviceWorkers: "block", colorScheme: "light" })).newPage();
+    await page.route("**/*", async route => {
+      const u = new URL(route.request().url());
+      if (u.hostname.startsWith("fonts.")) return route.continue();
+      if (u.href.startsWith(SITE)) {
+        const f = path.join(site, u.pathname.slice(new URL(SITE).pathname.length) || "index.html");
+        return fs.existsSync(f) ? route.fulfill({ body: fs.readFileSync(f), contentType: TYPES[path.extname(f)] || "application/octet-stream" }) : route.fulfill({ status: 404 });
+      }
+      const k = u.hostname == "api.open-meteo.com" ? places.findIndex(p => p.lat == u.searchParams.get("latitude") && p.lon == u.searchParams.get("longitude")) : -1;
+      if (k < 0) return route.abort();
+      try { batch ??= forecast(u.searchParams); await route.fulfill({ json: (await batch)[k], headers: { "access-control-allow-origin": "*" } }); } catch { await route.abort().catch(() => {}); }
+    });
+    fs.mkdirSync(out, { recursive: true });
+    await page.goto(SITE + "#" + places[0].id);
+    await page.addStyleTag({ content: CSS });
+    while (!batch) await page.waitForTimeout(100);
+    const all = await batch;
+    for (const [k, p] of places.entries()) {
+      await page.evaluate(id => { location.hash = id; }, p.id);
+      await page.waitForFunction(n => document.getElementById("place").textContent == n && document.querySelector("#anillo path") && document.getElementById("meta").textContent, p.nombre, { timeout: 20000 });
+      await page.evaluate(async t => { await document.fonts.ready; document.getElementById("say").textContent = t; }, `Lluvia en las próximas 12 h: ${chance(all[k])} %`);
+      await page.screenshot({ path: path.join(out, p.id + ".jpg"), type: "jpeg", quality: 84 });
+    }
+  } finally { await browser.close(); }
+}
+try { await draw(); console.log(places.length, "portadas creadas"); }
+catch (e) {
+  // Si falla, quedan las portadas ya publicadas, que llevan su propia hora.
+  console.error("No se pudieron crear las portadas:", e.message);
+  fs.mkdirSync(out, { recursive: true });
+  for (const p of places) {
+    const f = path.join(out, p.id + ".jpg");
+    if (fs.existsSync(f)) continue;
+    const r = await fetch(`${SITE}og/${p.id}.jpg`).catch(() => null);
+    if (r?.ok) fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
+  }
+}
