@@ -19,7 +19,7 @@
   }
   // Solo se nombra el río si el pronóstico del INA llega al nivel de alerta o al de aguas bajas.
   function river(rio, now) {
-    const e = rio?.escalas.find(x => x.prono?.length); if (!e) return "";
+    const e = rio?.escalas.find(x => !x.rio && x.prono?.length); if (!e) return "";
     const t = now.toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T").slice(0, 16), lim = plus(t.slice(0, 10), 2);
     if (Date.parse(t + "Z") - Date.parse(e.emitido + "Z") > 36 * 36e5) return "";
     const p = e.prono.filter(x => x[0] >= t && x[0] < lim), at = x => `${long(x[0].slice(0, 10), { weekday: "long" }).toLowerCase()} a las ${x[0].slice(11, 16)}`, m = v => v.toFixed(2).replace(".", ",");

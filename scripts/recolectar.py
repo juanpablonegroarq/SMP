@@ -58,6 +58,10 @@ ESCALAS = [
     (85, "Buenos Aires", -34.5611, -58.3993, 0.21, 3.3, 3.9),
     (86, "La Plata", -34.8242, -57.8735, 0.3, 2.5, 2.8),
 ]
+# Escalas de otros ríos, con una medición por día y pronóstico semanal: igual que arriba, más el nombre del río
+ESCALAS_DIARIAS = [
+    (30, "Santa Fe", -31.6515, -60.7002, 2.0, 5.3, 5.7, "Paraná"),
+]
 
 
 def bajar(url):
@@ -150,19 +154,22 @@ def agrupar(filas):
 def rio():
     hoy = dt.datetime.now(AR).date()
     dia = lambda n: (hoy + dt.timedelta(days=n)).isoformat()  # noqa: E731
+    diarias = {e[0] for e in ESCALAS_DIARIAS}
     vigentes = {}
     for s in ina("seriesProno", varId=2, all="false"):
         cod, emitido = s.get("sitecode"), s.get("forecastdate") or ""
-        if emitido[:10] >= dia(-2) and emitido > vigentes.get(cod, {}).get("forecastdate", ""):
+        if emitido[:10] >= dia(-10 if cod in diarias else -2) and emitido > vigentes.get(cod, {}).get("forecastdate", ""):
             vigentes[cod] = s
     escalas, fallas = [], []
-    for cod, nombre, lat, lon, bajas, alerta, evacuacion in ESCALAS:
+    for cod, nombre, lat, lon, bajas, alerta, evacuacion, *otro in ESCALAS + ESCALAS_DIARIAS:
         try:
-            obs = [[t, v[-1]] for t, v in agrupar(ina("datos", timeStart=dia(-1), timeEnd=dia(1), siteCode=cod, varId=2))]
+            obs = [[t, v[-1]] for t, v in agrupar(ina("datos", timeStart=dia(-10 if otro else -1), timeEnd=dia(1), siteCode=cod, varId=2))]
             e = {"nombre": nombre, "lat": lat, "lon": lon, "bajas": bajas, "alerta": alerta, "evacuacion": evacuacion, "obs": obs}
+            if otro:
+                e["rio"] = otro[0]
             s = vigentes.get(cod)
             if s:
-                puntos = agrupar(ina("datosProno", siteCode=cod, varId=2, calId=s["calid"], corId=s["corid"], timeStart=dia(0), timeEnd=dia(5)))
+                puntos = agrupar(ina("datosProno", siteCode=cod, varId=2, calId=s["calid"], corId=s["corid"], timeStart=dia(0), timeEnd=dia(20 if otro else 5)))
                 e["emitido"] = s["forecastdate"][:16]
                 e["prono"] = [[t, round(statistics.median(v), 2), round(min(v), 2), round(max(v), 2)] for t, v in puntos]
             escalas.append(e)
