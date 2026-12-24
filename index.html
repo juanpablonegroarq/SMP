@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1a2b);--ink:light-dark(#10253a,#eef5fb);--soft:light-dark(#4a6076,#a9bed1);--line:light-dark(#d5e0ea,#26405a);--rain:light-dark(#1f78c8,#4d9fe6);--temp:light-dark(#d9480f,#f0763a);--band:light-dark(#e3f1fc,#12283f);--dry:light-dark(#d5e0ea,#26405a);--r1:light-dark(#5b9fe0,#3f82c6);--r2:light-dark(#1f6cba,#7fb8ee);--r3:light-dark(#0c3a70,#d6eafd)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1a2b);--ink:light-dark(#10253a,#eef5fb);--soft:light-dark(#4a6076,#a9bed1);--line:light-dark(#d5e0ea,#26405a);--rain:light-dark(#1f78c8,#4d9fe6);--temp:light-dark(#d9480f,#f0763a);--band:light-dark(#e3f1fc,#12283f);--dry:light-dark(#d5e0ea,#26405a);--r1:light-dark(#62c1f5,#8fd3fa);--r2:light-dark(#1f78e0,#3f93f2);--r3:light-dark(#0b2f7d,#2f5bd3);--r4:light-dark(#7d35d6,#a56bf0);--r5:light-dark(#b8114e,#e0356f)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
 .in{max-width:1080px;margin:auto;padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right))}
@@ -21,16 +21,20 @@ h1,h2,p{margin:0}h2{font-size:24px;line-height:1.1;font-weight:800;margin-bottom
 .top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.top h1{font-size:20px;font-weight:800;margin-right:auto}
 select,button{font:600 16px Archivo,system-ui,sans-serif;min-height:44px;border-radius:22px;border:0;padding:0 18px;background:#fff;color:#10253a;cursor:pointer;color-scheme:light}
 :focus-visible{outline:3px solid #ffc928;outline-offset:2px}
-#now{margin-top:34px;min-height:200px}#place{font-size:22px;font-weight:600}
-#temp{font-size:clamp(88px,20vw,150px);font-weight:800;line-height:1;letter-spacing:-.04em}
+#now{margin-top:26px;display:grid;gap:18px 48px;justify-items:center;text-align:center}
+#disc{position:relative;width:min(100%,360px);aspect-ratio:1;border-radius:50%;background:#fff;color:#10253a;color-scheme:light}.noche #disc{background:#e9f1f8}#anillo{position:absolute;inset:0;width:100%;height:100%}#anillo text{font:600 13px Archivo,system-ui,sans-serif;fill:#4a6076}#anillo .a{font-size:15px;font-weight:800;fill:#10253a}
+#disc>div{position:absolute;inset:0;display:grid;place-content:center;justify-items:center}#sky{width:62px;height:62px}#sens{font-weight:600;min-height:24px}
+#ley{background:#fff;color:#10253a;color-scheme:light;border-radius:18px;padding:8px 6px 8px 16px;font-size:15px;margin-top:16px;display:inline-block}
+@media(min-width:760px){#now{grid-template-columns:360px 1fr;justify-items:start;align-items:center;text-align:left}}
+#place{font-size:22px;font-weight:600}
+#temp{font-size:92px;font-weight:800;line-height:1;letter-spacing:-.04em}
 #say{font-size:clamp(22px,4vw,32px);font-weight:600;line-height:1.2;max-width:22em}#meta{margin-top:8px}
 #scene{position:absolute;inset:auto 0 0;width:100%;height:190px}
-#sky{position:absolute;right:6%;top:84px;width:clamp(120px,26vw,250px)}
 #note{background:#ffc928;color:#10253a;font-weight:600}#note .in{padding-block:10px}#note:empty,[hidden]{display:none!important}
 #hero:has(#smenu:not([hidden])){overflow:visible;z-index:2}#sbox{position:relative}#smenu{position:absolute;right:0;top:52px;z-index:3;width:210px;padding:8px;border-radius:18px;background:#fff;box-shadow:0 8px 28px #0006;display:grid}#smenu>*{display:block;min-height:44px;line-height:44px;padding:0 14px;border-radius:12px;font-weight:600;color:#10253a;background:none;text-align:left;text-decoration:none}#smenu>*:hover{background:#e3f1fc}#s-wa::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:#25d366;margin-right:10px}
 section{padding-block:38px}.band{background:var(--band)}
 #facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:22px}#facts b{display:block;font-size:26px;font-weight:800;line-height:1.2}#facts span{color:var(--soft)}#medido{margin-top:22px}
-.ch{position:relative;touch-action:pan-y}.ch svg{display:block;width:100%;height:290px}#rio-c svg{height:264px}#lluvia-c svg{height:176px}#lluvia-g{display:grid;gap:18px 48px;align-items:center}#anillo{width:min(100%,340px);margin-inline:auto}#anillo>svg{display:block;width:100%}#anillo text{font:600 14px Archivo,system-ui,sans-serif;fill:var(--soft)}#anillo .a{font-size:16px;font-weight:800;fill:var(--ink)}#anillo .t{font-size:58px;font-weight:800;letter-spacing:-.03em;fill:var(--ink)}#anillo .s{font-size:17px;fill:var(--ink)}@media(min-width:760px){#lluvia-g{grid-template-columns:340px 1fr}#anillo{margin:0}}#lluvia-t{font-size:19px;font-weight:600;margin-bottom:14px}#lluvia-k span{display:inline-block;margin-right:16px}#lluvia-k i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}.ch text{font:13px Archivo,system-ui,sans-serif;fill:var(--soft)}.ch .v{paint-order:stroke;stroke:var(--bg);stroke-width:4px;fill:var(--ink);font-weight:600}
+.ch{position:relative;touch-action:pan-y}.ch svg{display:block;width:100%;height:290px}#rio-c svg{height:264px}#lluvia-c svg{height:176px}#lluvia-t{font-size:19px;font-weight:600;margin-bottom:14px}.ley span{display:inline-block;margin-right:16px}.ley i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}.ch text{font:13px Archivo,system-ui,sans-serif;fill:var(--soft)}.ch .v{paint-order:stroke;stroke:var(--bg);stroke-width:4px;fill:var(--ink);font-weight:600}
 .tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 10px;border-radius:8px;font-size:14px;white-space:nowrap}
 .day{display:grid;grid-template-columns:104px 34px 58px 36px 1fr 36px;gap:10px;align-items:center;min-height:52px;border-top:1px solid var(--line)}
 .day svg{width:32px;height:32px}.day .r{color:var(--soft);font-size:14px}.track{height:8px;border-radius:4px;background:var(--line);position:relative}.track i{position:absolute;inset-block:0;border-radius:4px;background:var(--temp)}.day b{text-align:right}
@@ -45,11 +49,12 @@ section{padding-block:38px}.band{background:var(--band)}
 iframe{width:100%;height:min(75vh,480px);border:0;display:block}.links{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:14px;line-height:32px}
 details{margin-top:14px}summary{cursor:pointer;min-height:44px;line-height:44px}table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:6px;border-top:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
 footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inherit}footer p+p{margin-top:8px}
-@media(max-width:520px){.day{grid-template-columns:78px 30px 44px 32px 1fr 32px;gap:6px}#sky{top:128px;right:4%}#sbox{flex:1}#share{width:100%}#loc{flex:2}.top h1{width:100%}}
+@media(max-width:520px){.day{grid-template-columns:78px 30px 44px 32px 1fr 32px;gap:6px}#sbox{flex:1}#share{width:100%}#loc{flex:2}.top h1{width:100%}}
 </style></head><body>
-<header id="hero"><svg id="sky" viewBox="0 0 64 64" aria-hidden="true"></svg>
+<header id="hero">
 <div class="in"><div class="top"><h1>SMP</h1><select id="loc" aria-label="Localidad"></select><div id="sbox"><button id="share" type="button" aria-expanded="false" aria-controls="smenu">Compartir</button><div id="smenu" hidden><a id="s-wa" target="_blank" rel="noopener">WhatsApp</a><button id="s-copy" type="button">Copiar enlace</button><button id="s-more" type="button">Más opciones</button></div></div></div>
-<div id="now" aria-live="polite"><p id="place"></p><p id="temp">–°</p><p id="say">Buscando el tiempo…</p><p id="meta"></p></div></div>
+<div id="now" aria-live="polite"><div id="disc"><svg id="anillo" viewBox="0 0 360 360" role="img"></svg><div><svg id="sky" viewBox="0 0 64 64" aria-hidden="true"></svg><p id="temp">–°</p><p id="sens"></p></div></div>
+<div><p id="place"></p><p id="say">Buscando el tiempo…</p><p id="meta"></p><p id="ley" class="ley" hidden></p></div></div></div>
 <svg id="scene" viewBox="0 0 1200 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <path fill="#fff" opacity=".13" d="M0 150V96h50V74h44v40h36V60h52v46h40V84h60v30h44V52h38v54h52V80h46v30h230V70h50v36h40V48h46v60h50V78h60v34h44V58h48v50h52V86h60v28h58v76H0z"/>
 <path fill="#081a2c" opacity=".55" d="M0 160v-30h70v-22h50v30h60V92h42v40h70v-20h56v26h200v-26h60v20h54V88h46v46h70v-24h58v30h80V98h44v38h80v-22h60v26h102v50H0z"/>
@@ -58,8 +63,8 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 <div id="note" role="status"></div><div id="aviso" role="status" class=""></div>
 <main id="main" hidden>
 <section class="band"><div class="in"><div id="facts"></div><p id="medido"></p></div></section>
-<section id="lluvia"><div class="in"><h2>Lluvia en las próximas 12 horas</h2><p id="lluvia-t"></p><div id="lluvia-g"><div id="anillo"></div><div><div id="lluvia-c" class="ch"></div>
-<p id="lluvia-k" class="note">En las barras, milímetros por hora; debajo, la hora y la probabilidad en %.<br><span><i style="background:var(--r1)"></i>Leve</span><span><i style="background:var(--r2)"></i>Moderada</span><span><i style="background:var(--r3)"></i>Fuerte</span></p></div></div></div></section>
+<section id="lluvia"><div class="in"><h2>Lluvia en las próximas 12 horas</h2><p id="lluvia-t"></p><div id="lluvia-c" class="ch"></div>
+<p class="note">En las barras, milímetros por hora; debajo, la hora y la probabilidad en %.</p><p id="lluvia-l" class="note ley"></p></div></section>
 <section><div class="in"><h2>Pronóstico</h2><div class="tabs" id="tabs"><button type="button" data-v="hora">Por hora</button><button type="button" data-v="dia">Por día</button><button type="button" data-v="tres">3 días</button><button type="button" data-v="semana">1 semana</button></div>
 <div id="v-chart"><div id="chart" class="ch"></div><details><summary>Ver hora por hora en tabla</summary><table><thead><tr><th>Hora</th><th>Temp.</th><th>Prob. lluvia</th><th>Lluvia</th><th>Viento</th></tr></thead><tbody id="rows"></tbody></table></details></div>
 <div id="v-dia"><div class="tabs" id="dsel"></div><div class="parts" id="parts"></div></div>

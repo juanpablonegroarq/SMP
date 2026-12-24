@@ -43,14 +43,14 @@ function render() {
   let i = H.time.findIndex(t => t.slice(0, 13) >= nowKey);
   if (i < 0) i = H.time.length;
   // Open-Meteo da la lluvia de la hora anterior: la de las 14 cae entre las 13 y las 14. Por eso se toma la hora siguiente.
-  hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j + 1], c: H.weather_code[i + j + 1], mm: H.precipitation?.[i + j + 1], w: H.wind_speed_10m[i + j], d: H.wind_direction_10m[i + j] }));
+  hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j + 1], c: H.weather_code[i + j + 1], mm: H.precipitation?.[i + j + 1], w: H.wind_speed_10m[i + j], d: H.wind_direction_10m[i + j], g: H.wind_gusts_10m?.[i + j + 1] }));
   const d0 = D.time.indexOf(nowKey.slice(0, 10));
   if (!hours.length || d0 < 0) return false;
   $("hero").className = { lluvia: "agua", nieve: "gris", rayo: "agua", nube: "gris", niebla: "gris" }[w.k] || (c.is_day ? "" : "noche");
   $("sky").innerHTML = icon(w.k, c.is_day);
-  $("temp").textContent = n(c.temperature_2m) + "°";
+  $("temp").textContent = n(c.temperature_2m) + "°"; $("sens").textContent = `Sensación ${n(c.apparent_temperature)}°`; ring();
   $("say").textContent = w.t + ". " + headline(hours, ["lluvia", "nieve", "rayo"].includes(w.k));
-  $("meta").textContent = `Sensación ${n(c.apparent_temperature)}°. Datos de las ${c.time.slice(11, 16)}.`;
+  $("meta").textContent = `Datos de las ${c.time.slice(11, 16)}.`;
   const dir = ["norte","noreste","este","sudeste","sur","sudoeste","oeste","noroeste"][Math.round(c.wind_direction_10m / 45) % 8];
   $("facts").innerHTML = [["Viento del " + dir, n(c.wind_speed_10m) + " km/h"], ["Ráfagas", n(c.wind_gusts_10m) + " km/h"], ["Humedad", n(c.relative_humidity_2m) + " %"], ["Presión", n(c.pressure_msl) + " hPa"], ["UV máximo de hoy", n(D.uv_index_max[d0])], ["Sale y se pone el sol", D.sunrise[d0].slice(11, 16) + " a " + D.sunset[d0].slice(11, 16)]].map(f => `<div><b>${f[1]}</b><span>${f[0]}</span></div>`).join("");
   days = D.time.map((t, j) => ({ t, j, lo: D.temperature_2m_min[j], hi: D.temperature_2m_max[j] })).slice(d0).filter(d => d.lo != null && d.hi != null);
@@ -121,31 +121,37 @@ ${marks.map(j => `<circle cx="${x(j)}" cy="${y(v[j])}" r="5" fill="var(--temp)" 
   };
   box.onpointerleave = () => { $("tip").hidden = true; $("cross").setAttribute("d", ""); };
 }
-// Lluvia por hora de las próximas 12: la altura y el color indican la cantidad; abajo va la probabilidad.
+// Lluvia por hora de las próximas 12: la altura es la cantidad y el color, el tipo; abajo va la probabilidad. Sin lluvia no se muestra.
 const mm = v => v.toLocaleString("es-AR", { maximumFractionDigits: 1 });
-const force = v => v < 2.5 ? ["leve", "var(--r1)"] : v < 7.5 ? ["moderada", "var(--r2)"] : ["fuerte", "var(--r3)"];
-// Anillo: una vuelta son 12 horas, con 5 marcas por hora. La marca crece y se oscurece con la cantidad.
-function ring(list, say) {
-  const c = data.current, hh = j => list[j].t.slice(11, 13) + " h";
-  const ticks = [...Array(60)].map((_, k) => { const h = list[Math.floor(k / 5)], wet = h.mm >= .1, out = !wet ? 122 : h.mm < 2.5 ? 126 : h.mm < 7.5 ? 132 : 138; return `<path transform="rotate(${k * 6} 160 160)" stroke="${wet ? force(h.mm)[1] : "var(--dry)"}" d="M160 ${160 - out}V62"/>`; }).join("");
-  $("anillo").innerHTML = `<svg viewBox="-14 0 348 320" role="img" aria-label="Próximas 12 horas. ${say} Ahora, ${n(c.temperature_2m)} grados."><g stroke-width="6">${ticks}</g><g text-anchor="middle"><text class="a" x="160" y="14">Ahora</text><text x="318" y="165">${hh(3)}</text><text x="160" y="316">${hh(6)}</text><text x="2" y="165">${hh(9)}</text><text class="t" x="188" y="172">${n(c.temperature_2m)}°</text><text class="s" x="160" y="206">Sensación ${n(c.apparent_temperature)}°</text></g><svg x="78" y="122" width="58" height="58" viewBox="0 0 64 64">${icon(wx(c.weather_code).k, c.is_day)}</svg></svg>`;
+// Tipo de lluvia de cada hora: [nombre, color]. Tormenta y temporal salen del código del tiempo, la cantidad y las ráfagas.
+const RAIN = [["Llovizna", "var(--r1)"], ["Lluvia", "var(--r2)"], ["Lluvia intensa", "var(--r3)"], ["Tormenta", "var(--r4)"], ["Temporal", "var(--r5)"]];
+function kind(h) {
+  const storm = h.c >= 95, wet = storm || h.mm >= .1;
+  return !wet ? null : RAIN[h.g >= 75 || storm && h.mm >= 15 ? 4 : storm ? 3 : h.mm >= 7.5 ? 2 : h.mm >= 1.3 ? 1 : 0];
+}
+const legend = () => RAIN.map(r => `<span><i style="background:${r[1]}"></i>${r[0]}</span>`).join("");
+// Anillo de la portada: una vuelta son 12 horas, con 5 marcas por hora.
+function ring() {
+  const list = hours.slice(0, 12), ok = list.length == 12 && list.every(h => h.mm != null), hh = j => list[j].t.slice(11, 13) + " h", wet = ok && list.some(kind);
+  $("ley").hidden = !wet;
+  if (!ok) { $("anillo").innerHTML = ""; return; }
+  const ticks = [...Array(60)].map((_, k) => { const r = kind(list[Math.floor(k / 5)]); return `<path transform="rotate(${k * 6} 180 180)" stroke="${r ? r[1] : "var(--dry)"}" d="M180 ${r ? 26 : 30}V60"/>`; }).join("");
+  $("anillo").innerHTML = `<title>Lluvia de las próximas 12 horas: ${wet ? list.filter(kind).map(h => `${h.t.slice(11, 13)} h, ${kind(h)[0].toLowerCase()}`).join("; ") : "sin lluvia prevista"}.</title><g stroke-width="7">${ticks}</g><g text-anchor="middle"><text class="a" x="180" y="19">Ahora</text><text x="282" y="185">${hh(3)}</text><text x="180" y="290">${hh(6)}</text><text x="78" y="185">${hh(9)}</text></g>`;
 }
 function drawRain() {
-  const list = hours.slice(0, 12), box = $("lluvia-c"), ok = list.length == 12 && list.every(h => h.mm != null);
+  const list = hours.slice(0, 12), box = $("lluvia-c"), ok = list.length == 12 && list.every(h => h.mm != null) && list.reduce((s, h) => s + h.mm, 0) >= .1;
   $("lluvia").hidden = !ok;
   if (!ok) return;
-  const total = list.reduce((s, h) => s + h.mm, 0), top = list.reduce((a, b) => b.mm > a.mm ? b : a), pmax = Math.max(...list.map(h => h.p || 0)), hh = t => t.slice(11, 13), end = t => String((+hh(t) + 1) % 24).padStart(2, "0");
-  $("lluvia-t").textContent = total >= .1 ? `Se esperan ${mm(total)} mm en total${top.mm < 1 ? ", muy poca cantidad." : `. Lo más fuerte, entre las ${hh(top.t)} y las ${end(top.t)} h.`}` : pmax >= 20 ? `${pmax >= 50 ? "Puede llover" : "Lluvia poco probable"} (hasta ${n(pmax)} %), sin una cantidad apreciable en el pronóstico.` : "Sin lluvia prevista.";
-  ring(list, $("lluvia-t").textContent);
-  const show = total >= .1, W = box.clientWidth;
-  box.hidden = $("lluvia-k").hidden = !show;
-  if (!show || !W) return;
+  const total = list.reduce((s, h) => s + h.mm, 0), top = list.reduce((a, b) => b.mm > a.mm ? b : a), hh = t => t.slice(11, 13), end = t => String((+hh(t) + 1) % 24).padStart(2, "0");
+  $("lluvia-t").textContent = `Se esperan ${mm(total)} mm en total${top.mm < 1 ? ", muy poca cantidad." : `. Lo más fuerte, entre las ${hh(top.t)} y las ${end(top.t)} h.`}`;
+  const W = box.clientWidth;
+  if (!W) return;
   const cw = W / list.length, bw = Math.min(56, cw - 4), max = Math.max(4, top.mm), x = j => cw * (j + .5), y = v => 128 - v / max * 100;
-  box.innerHTML = `<svg role="img" aria-label="Lluvia por hora. ${$("lluvia-t").textContent}">${list.map((h, j) => { const b = 128 - y(h.mm), r = Math.min(4, b / 2, bw / 2), l = x(j) - bw / 2; return (h.mm >= .1 ? `<path fill="${force(h.mm)[1]}" d="M${l} 128v${r - b}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V128z"/><text class="v" x="${x(j)}" y="${y(h.mm) - 7}" text-anchor="middle">${mm(h.mm)}</text>` : "") + `<text x="${x(j)}" y="148" text-anchor="middle">${hh(h.t)}</text><text class="p" x="${x(j)}" y="168" text-anchor="middle">${n(h.p)}</text>`; }).join("")}<path stroke="var(--line)" d="M0 128.500H${W}"/></svg><div class="tip" hidden></div>`;
+  box.innerHTML = `<svg role="img" aria-label="Lluvia por hora. ${$("lluvia-t").textContent}">${list.map((h, j) => { const b = 128 - y(h.mm), r = Math.min(4, b / 2, bw / 2), l = x(j) - bw / 2; return (h.mm >= .1 ? `<path fill="${kind(h)[1]}" d="M${l} 128v${r - b}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V128z"/><text class="v" x="${x(j)}" y="${y(h.mm) - 7}" text-anchor="middle">${mm(h.mm)}</text>` : "") + `<text x="${x(j)}" y="148" text-anchor="middle">${hh(h.t)}</text><text class="p" x="${x(j)}" y="168" text-anchor="middle">${n(h.p)}</text>`; }).join("")}<path stroke="var(--line)" d="M0 128.500H${W}"/></svg><div class="tip" hidden></div>`;
   const tip = box.lastChild;
   box.onpointermove = box.onpointerdown = e => {
     const j = Math.max(0, Math.min(list.length - 1, Math.floor((e.clientX - box.getBoundingClientRect().left) / cw))), h = list[j];
-    tip.hidden = false; tip.textContent = `${hh(h.t)} a ${end(h.t)} h: ${h.mm >= .1 ? `${mm(h.mm)} mm, lluvia ${force(h.mm)[0]}` : "sin lluvia apreciable"} (${n(h.p)} %)`;
+    tip.hidden = false; tip.textContent = `${hh(h.t)} a ${end(h.t)} h: ${h.mm >= .1 ? `${mm(h.mm)} mm, ${wx(h.c).k == "nieve" ? "nieve" : kind(h)[0].toLowerCase()}` : "sin lluvia apreciable"} (${n(h.p)} %)`;
     tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, x(j) - tip.offsetWidth / 2)) + "px";
   };
   box.onpointerleave = () => tip.hidden = true;
@@ -153,7 +159,7 @@ function drawRain() {
 async function load() {
   const me = ++req, id = cur.id, key = "smp:" + id;
   try {
-    const d = await api({ latitude: cur.lat, longitude: cur.lon, forecast_days: 8, current: "temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m", hourly: "temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset" });
+    const d = await api({ latitude: cur.lat, longitude: cur.lon, forecast_days: 8, current: "temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m", hourly: "temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset" });
     if (me != req) return;
     d.daily = Object.fromEntries(Object.entries(d.daily).map(([k, a]) => [k, a.slice(0, 7)]));
     data = d; store.set(key, d); $("note").textContent = ""; render();
@@ -162,7 +168,7 @@ async function load() {
     console.error(e); data = store.get(key);
     const ok = data && render();
     $("note").innerHTML = `<div class="in">${ok ? `Sin conexión con el servicio. Se muestra lo último guardado, del ${data.current.time.slice(8, 10)}/${data.current.time.slice(5, 7)} a las ${data.current.time.slice(11, 16)}.` : "No se pudo obtener el tiempo. Revisá la conexión; la app reintenta sola."}</div>`;
-    if (!ok) { data = null; $("temp").textContent = "–°"; $("say").textContent = "Sin datos por ahora."; $("aviso").textContent = ""; }
+    if (!ok) { data = null; $("temp").textContent = "–°"; $("sens").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("ley").hidden = true; $("say").textContent = "Sin datos por ahora."; $("aviso").textContent = ""; }
   }
 }
 function drawZones(now) {
@@ -181,7 +187,7 @@ function go(first) {
   if (next == cur) return;
   cur = next; data = null; hours = [];
   store.set("smp:ultima", cur.id); $("loc").value = cur.id; document.title = `${cur.nombre}: SMP`;
-  $("place").textContent = cur.nombre; $("temp").textContent = "–°"; $("say").textContent = "Buscando el tiempo…"; $("meta").textContent = ""; $("main").hidden = true;
+  $("place").textContent = cur.nombre; $("temp").textContent = "–°"; $("sens").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("ley").hidden = true; $("say").textContent = "Buscando el tiempo…"; $("meta").textContent = ""; $("main").hidden = true;
   $("aviso").textContent = ""; $("aviso").className = "";
   const br = cur.zona == "Brasil";
   $("oficial").href = br ? "https://portal.inmet.gov.br/" : "https://www.smn.gob.ar/alertas";
@@ -236,6 +242,7 @@ document.addEventListener("click", e => { if (!$("sbox").contains(e.target)) men
 document.addEventListener("keydown", e => { if (e.key == "Escape" && !$("smenu").hidden) { menu(false); $("share").focus(); } });
 const refresh = () => { tick = Date.now(); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); loadSmn(); loadInmet(); Rio.refresh(); };
 const ro = new ResizeObserver(() => { draw(); drawRain(); }); ro.observe($("chart")); ro.observe($("lluvia-c"));
+$("ley").innerHTML = $("lluvia-l").innerHTML = legend();
 showView(); go(true); loadZones(); loadSmn(); Rio.refresh(); tick = Date.now();
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - tick > 10 * 60e3) refresh(); });
