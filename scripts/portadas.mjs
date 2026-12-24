@@ -7,11 +7,11 @@ import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright-core");
 const site = process.argv[2], SITE = "https://juanpablonegroarq.github.io/SMP/", out = path.join(site, "og");
 const places = new Function(fs.readFileSync(path.join(site, "localidades.js"), "utf8") + ";return LOCALIDADES")();
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml" };
 const CSS = `body>*:not(#hero),#loc,#sbox{display:none!important}
 #hero{height:630px}#hero .in{position:static;max-width:none;padding:0}
-.top h1{position:absolute;z-index:2;left:70px;top:52px;font-size:120px;line-height:1;letter-spacing:-.02em}
-#now{display:block;margin:0;text-align:left}#now>div:last-child{position:absolute;z-index:2;left:70px;top:206px;width:560px}
+.top h1{position:absolute;z-index:2;left:70px;top:36px}.top img{width:176px;height:176px}
+#now{display:block;margin:0;text-align:left}#now>div:last-child{position:absolute;z-index:2;left:70px;top:230px;width:560px}
 #place{font-size:58px;font-weight:800;line-height:1.05}#place::before{content:"Pronóstico para";display:block;font-size:38px;font-weight:600;margin-bottom:6px}
 #say{font-size:32px;margin-top:20px}#meta{font-size:22px;margin-top:8px}
 #disc{position:absolute;z-index:2;right:44px;top:22px;width:530px}#sky{width:92px;height:92px}#temp{font-size:138px}#sens{font-size:25px}#scene{opacity:.75}`;

@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#1677c4"><meta property="og:title" content="SMP">
 <meta property="og:type" content="website"><meta property="og:url" content="https://juanpablonegroarq.github.io/SMP/"><meta property="og:image" content="https://juanpablonegroarq.github.io/SMP/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:description" content="Pronóstico del tiempo">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="logo.svg" type="image/svg+xml"><link rel="alternate icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
 <style>
@@ -19,7 +19,7 @@ h1,h2,p{margin:0}h2{font-size:24px;line-height:1.1;font-weight:800;margin-bottom
 #hero{position:relative;color:#fff;background:linear-gradient(var(--a),var(--b));overflow:hidden;--a:#0f62ab;--b:#2f86c9}
 #hero.gris{--a:#40566b;--b:#5f7488}#hero.agua{--a:#26394c;--b:#4a6277}#hero.noche{--a:#071426;--b:#1c3c63}
 #hero .in{position:relative;z-index:1;padding-top:max(16px,env(safe-area-inset-top));padding-bottom:190px}
-.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.top h1{font-size:20px;font-weight:800;margin-right:auto}
+.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.top h1{margin-right:auto}.top img{display:block}
 select,button{font:600 16px Archivo,system-ui,sans-serif;min-height:44px;border-radius:22px;border:0;padding:0 18px;background:#fff;color:#10253a;cursor:pointer;color-scheme:light}
 :focus-visible{outline:3px solid #ffc928;outline-offset:2px}
 #now{margin-top:26px;display:grid;gap:18px 48px;justify-items:center;text-align:center}
@@ -49,10 +49,10 @@ section{padding-block:38px}.band{background:var(--band)}
 iframe{width:100%;height:min(75vh,480px);border:0;display:block}.links{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:14px;line-height:32px}
 details{margin-top:14px}summary{cursor:pointer;min-height:44px;line-height:44px}table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:6px;border-top:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
 footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inherit}footer p+p{margin-top:8px}
-@media(max-width:520px){.day{grid-template-columns:78px 30px 44px 32px 1fr 32px;gap:6px}#sbox{flex:1}#share{width:100%}#loc{flex:2}.top h1{width:100%}}
+@media(max-width:520px){.day{grid-template-columns:78px 30px 44px 32px 1fr 32px;gap:6px}#sbox{flex:1}#share{width:100%}#loc{flex:2}.top h1{width:100%}.top img{width:72px;height:72px;margin:auto}}
 </style></head><body>
 <header id="hero">
-<div class="in"><div class="top"><h1>SMP</h1><select id="loc" aria-label="Localidad"></select><div id="sbox"><button id="share" type="button" aria-expanded="false" aria-controls="smenu">Compartir</button><div id="smenu" hidden><a id="s-wa" target="_blank" rel="noopener">WhatsApp</a><button id="s-copy" type="button">Copiar enlace</button><button id="s-more" type="button">Más opciones</button></div></div></div>
+<div class="in"><div class="top"><h1><img src="logo.svg" alt="SMP" width="64" height="64"></h1><select id="loc" aria-label="Localidad"></select><div id="sbox"><button id="share" type="button" aria-expanded="false" aria-controls="smenu">Compartir</button><div id="smenu" hidden><a id="s-wa" target="_blank" rel="noopener">WhatsApp</a><button id="s-copy" type="button">Copiar enlace</button><button id="s-more" type="button">Más opciones</button></div></div></div>
 <div id="now" aria-live="polite"><div id="disc"><svg id="anillo" viewBox="0 0 360 360" role="img"></svg><div><svg id="sky" viewBox="0 0 64 64" aria-hidden="true"></svg><p id="temp">–°</p><p id="sens"></p></div></div>
 <div><p id="place"></p><p id="say">Buscando el tiempo…</p><p id="meta"></p></div></div></div>
 <svg id="scene" viewBox="0 0 1200 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
