@@ -16,7 +16,12 @@ jobs:
       - name: Traer los últimos datos publicados, por si una fuente falla
         run: for f in smn rio; do curl -sfL "${{ steps.pages.outputs.base_url }}/datos/$f.json" -o "datos/$f.json" || rm -f "datos/$f.json"; done
       - run: python3 scripts/recolectar.py || true
-      - run: mkdir _site && cp -r *.html *.js *.png *.webmanifest datos _site/
+      - name: Preparar el sitio, con la versión en cada archivo para que los cambios se vean al recargar
+        run: |
+          mkdir _site
+          cp -r *.html *.js *.png *.webmanifest datos _site/
+          sed -i -E "s/src=\"([a-z]+)\.js\"/src=\"\1.js?v=${GITHUB_SHA::7}\"/g" _site/index.html
+          grep -c "?v=" _site/index.html
       - uses: actions/upload-pages-artifact@v5
       - id: deploy
         uses: actions/deploy-pages@v5

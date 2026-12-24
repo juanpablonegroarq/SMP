@@ -4,6 +4,7 @@
 <meta name="description" content="Tiempo actual y pronóstico de 7 días por localidad en el Área Metropolitana de Buenos Aires.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1677c4"><meta property="og:title" content="SMP">
+<meta property="og:type" content="website"><meta property="og:url" content="https://juanpablonegroarq.github.io/SMP/"><meta property="og:image" content="https://juanpablonegroarq.github.io/SMP/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:description" content="Tiempo actual y pronóstico de 7 días por localidad en el AMBA.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,6 +27,7 @@ select,button{font:600 16px Archivo,system-ui,sans-serif;min-height:44px;border-
 #scene{position:absolute;inset:auto 0 0;width:100%;height:190px}
 #sky{position:absolute;right:6%;top:84px;width:clamp(120px,26vw,250px)}
 #note{background:#ffc928;color:#10253a;font-weight:600}#note .in{padding-block:10px}#note:empty,[hidden]{display:none!important}
+#hero:has(#smenu:not([hidden])){overflow:visible;z-index:2}#sbox{position:relative}#smenu{position:absolute;right:0;top:52px;z-index:3;width:210px;padding:8px;border-radius:18px;background:#fff;box-shadow:0 8px 28px #0006;display:grid}#smenu>*{display:block;min-height:44px;line-height:44px;padding:0 14px;border-radius:12px;font-weight:600;color:#10253a;background:none;text-align:left;text-decoration:none}#smenu>*:hover{background:#e3f1fc}#s-wa::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:#25d366;margin-right:10px}
 section{padding-block:38px}.band{background:var(--band)}
 #facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:22px}#facts b{display:block;font-size:26px;font-weight:800;line-height:1.2}#facts span{color:var(--soft)}#medido{margin-top:22px}
 .ch{position:relative;touch-action:pan-y}.ch svg{display:block;width:100%;height:290px}#rio-c svg{height:264px}.ch text{font:13px Archivo,system-ui,sans-serif;fill:var(--soft)}.ch .v{paint-order:stroke;stroke:var(--bg);stroke-width:4px;fill:var(--ink);font-weight:600}
@@ -43,10 +45,10 @@ section{padding-block:38px}.band{background:var(--band)}
 iframe{width:100%;height:min(75vh,480px);border:0;display:block}.links{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:14px;line-height:32px}
 details{margin-top:14px}summary{cursor:pointer;min-height:44px;line-height:44px}table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:6px;border-top:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
 footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inherit}footer p+p{margin-top:8px}
-@media(max-width:520px){.day{grid-template-columns:78px 30px 44px 32px 1fr 32px;gap:6px}#sky{top:128px;right:4%}#share{flex:1}#loc{flex:2}.top h1{width:100%}}
+@media(max-width:520px){.day{grid-template-columns:78px 30px 44px 32px 1fr 32px;gap:6px}#sky{top:128px;right:4%}#sbox{flex:1}#share{width:100%}#loc{flex:2}.top h1{width:100%}}
 </style></head><body>
 <header id="hero"><svg id="sky" viewBox="0 0 64 64" aria-hidden="true"></svg>
-<div class="in"><div class="top"><h1>SMP</h1><select id="loc" aria-label="Localidad"></select><button id="share" type="button">Compartir</button></div>
+<div class="in"><div class="top"><h1>SMP</h1><select id="loc" aria-label="Localidad"></select><div id="sbox"><button id="share" type="button" aria-expanded="false" aria-controls="smenu">Compartir</button><div id="smenu" hidden><a id="s-wa" target="_blank" rel="noopener">WhatsApp</a><button id="s-copy" type="button">Copiar enlace</button><button id="s-more" type="button">Más opciones</button></div></div></div>
 <div id="now" aria-live="polite"><p id="place"></p><p id="temp">–°</p><p id="say">Buscando el tiempo…</p><p id="meta"></p></div></div>
 <svg id="scene" viewBox="0 0 1200 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <path fill="#fff" opacity=".13" d="M0 150V96h50V74h44v40h36V60h52v46h40V84h60v30h44V52h38v54h52V80h46v30h230V70h50v36h40V48h46v60h50V78h60v34h44V58h48v50h52V86h60v28h58v76H0z"/>

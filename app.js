@@ -163,19 +163,30 @@ $("tabs").onclick = e => { const v = e.target.dataset.v; if (!v) return; view = 
 $("dsel").onclick = e => { const k = e.target.dataset.k; if (k == null) return; dayAt = +k; showView(); $("dsel").children[k].focus(); };
 $("loc").onchange = e => location.hash = e.target.value;
 addEventListener("hashchange", () => go());
-$("share").onclick = async () => {
-  const url = location.href.split("#")[0] + "#" + cur.id, text = data ? `${cur.nombre}: ${n(data.current.temperature_2m)}°. ${$("say").textContent}` : `El tiempo en ${cur.nombre}`;
-  try {
-    if (navigator.share) return await navigator.share({ title: "SMP", text, url });
-    await navigator.clipboard.writeText(text + " " + url); $("share").textContent = "Copiado";
-  } catch (e) { if (e.name == "AbortError") return; $("share").textContent = "No se pudo"; }
-  setTimeout(() => $("share").textContent = "Compartir", 2000);
+// Menú para compartir: el texto lleva el tiempo de la localidad elegida y su enlace.
+const shared = () => ({ url: location.origin + location.pathname + "#" + cur.id, text: data ? `${cur.nombre}: ${n(data.current.temperature_2m)}°. ${$("say").textContent}` : `El tiempo en ${cur.nombre}` });
+function menu(open) {
+  $("smenu").hidden = !open; $("share").setAttribute("aria-expanded", open);
+  if (!open) return;
+  const { url, text } = shared();
+  $("s-wa").href = "https://wa.me/?text=" + encodeURIComponent(text + "\n" + url);
+  $("s-copy").textContent = "Copiar enlace"; $("s-more").hidden = !navigator.share; $("s-wa").focus();
+}
+$("share").onclick = () => menu($("smenu").hidden);
+$("s-wa").onclick = () => setTimeout(() => menu(false));
+$("s-copy").onclick = async () => {
+  const { url, text } = shared();
+  try { await navigator.clipboard.writeText(text + "\n" + url); $("s-copy").textContent = "Copiado"; } catch { $("s-copy").textContent = "No se pudo copiar"; }
+  setTimeout(() => menu(false), 1200);
 };
+$("s-more").onclick = () => { menu(false); navigator.share({ title: "SMP", ...shared() }).catch(() => {}); };
+document.addEventListener("click", e => { if (!$("sbox").contains(e.target)) menu(false); });
+document.addEventListener("keydown", e => { if (e.key == "Escape" && !$("smenu").hidden) { menu(false); $("share").focus(); } });
 const refresh = () => { tick = Date.now(); load(); loadZones(); loadSmn(); Rio.refresh(); };
 const ro = new ResizeObserver(draw); ro.observe($("chart"));
 showView(); go(true); loadZones(); loadSmn(); Rio.refresh(); tick = Date.now();
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - tick > 10 * 60e3) refresh(); });
 addEventListener("online", refresh);
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(console.error);
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(console.error);
 }
