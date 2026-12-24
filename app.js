@@ -42,7 +42,8 @@ function render() {
   const nowKey = new Date().toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T").slice(0, 13);
   let i = H.time.findIndex(t => t.slice(0, 13) >= nowKey);
   if (i < 0) i = H.time.length;
-  hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j], c: H.weather_code[i + j], w: H.wind_speed_10m[i + j], d: H.wind_direction_10m[i + j] }));
+  // Open-Meteo da la lluvia de la hora anterior: la de las 14 cae entre las 13 y las 14. Por eso se toma la hora siguiente.
+  hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j + 1], c: H.weather_code[i + j + 1], mm: H.precipitation?.[i + j + 1], w: H.wind_speed_10m[i + j], d: H.wind_direction_10m[i + j] }));
   const d0 = D.time.indexOf(nowKey.slice(0, 10));
   if (!hours.length || d0 < 0) return false;
   $("hero").className = { lluvia: "agua", nieve: "gris", rayo: "agua", nube: "gris", niebla: "gris" }[w.k] || (c.is_day ? "" : "noche");
@@ -54,7 +55,7 @@ function render() {
   $("facts").innerHTML = [["Viento del " + dir, n(c.wind_speed_10m) + " km/h"], ["Ráfagas", n(c.wind_gusts_10m) + " km/h"], ["Humedad", n(c.relative_humidity_2m) + " %"], ["Presión", n(c.pressure_msl) + " hPa"], ["UV máximo de hoy", n(D.uv_index_max[d0])], ["Sale y se pone el sol", D.sunrise[d0].slice(11, 16) + " a " + D.sunset[d0].slice(11, 16)]].map(f => `<div><b>${f[1]}</b><span>${f[0]}</span></div>`).join("");
   days = D.time.map((t, j) => ({ t, j, lo: D.temperature_2m_min[j], hi: D.temperature_2m_max[j] })).slice(d0).filter(d => d.lo != null && d.hi != null);
   wind(); showView(); showSmn();
-  $("main").hidden = false; draw(); return true;
+  $("main").hidden = false; draw(); drawRain(); return true;
 }
 const dayName = (d, k) => k == 0 ? "Hoy" : k == 1 ? "Mañana" : new Date(d.t + "T12:00").toLocaleDateString("es-AR", { weekday: "short", day: "numeric" });
 const km = e => Math.hypot(e.lat - cur.lat, (e.lon - cur.lon) * Math.cos(cur.lat * Math.PI / 180)) * 111;
@@ -67,7 +68,7 @@ function showView() {
   $("v-chart").hidden = view != "hora" && view != "tres"; $("v-dia").hidden = view != "dia"; $("days").hidden = view != "tres" && view != "semana";
   if (!data) return;
   const list = view == "tres" ? hours : hours.slice(0, 24);
-  $("rows").innerHTML = list.map((h, j) => `<tr><td>${j == 0 || h.t.slice(11, 13) == "00" ? h.t.slice(8, 10) + "/" + h.t.slice(5, 7) + " " : ""}${h.t.slice(11, 16)}</td><td>${n(h.v)}°</td><td>${n(h.p)} %</td><td>${n(h.w)} km/h</td></tr>`).join("");
+  $("rows").innerHTML = list.map((h, j) => `<tr><td>${j == 0 || h.t.slice(11, 13) == "00" ? h.t.slice(8, 10) + "/" + h.t.slice(5, 7) + " " : ""}${h.t.slice(11, 16)}</td><td>${n(h.v)}°</td><td>${n(h.p)} %</td><td>${h.mm == null ? "–" : mm(h.mm)} mm</td><td>${n(h.w)} km/h</td></tr>`).join("");
   const D = data.daily, shown = view == "tres" ? days.slice(0, 3) : days, lo = Math.min(...shown.map(d => d.lo)), span = Math.max(...shown.map(d => d.hi)) - lo || 1;
   const st = smn && nearest(smn.estaciones.filter(e => e.dias.length));
   $("days").innerHTML = shown.map((d, k) => {
@@ -78,7 +79,7 @@ function showView() {
   $("dsel").innerHTML = days.map((d, k) => `<button type="button" data-k="${k}" aria-pressed="${k == dayAt}">${dayName(d, k)}</button>`).join("");
   const H = data.hourly, base = H.time.indexOf(days[dayAt].t + "T00:00");
   $("parts").innerHTML = ["Madrugada", "Mañana", "Tarde", "Noche"].map((name, q) => {
-    const at = [...Array(6)].map((_, i) => base + q * 6 + i), take = k => at.map(i => H[k][i]).filter(v => v != null), t = take("temperature_2m"), p = take("precipitation_probability"), w = take("wind_speed_10m");
+    const at = [...Array(6)].map((_, i) => base + q * 6 + i), take = k => at.map(i => H[k][i]).filter(v => v != null), t = take("temperature_2m"), p = at.map(i => H.precipitation_probability[i + 1]).filter(v => v != null), w = take("wind_speed_10m");
     if (!t.length) return "";
     return `<div>${svg(Math.max(...take("weather_code")), q == 1 || q == 2)}<b>${n(Math.min(...t))}° a ${n(Math.max(...t))}°</b>${name}<span>${wx(Math.max(...take("weather_code"))).t}</span><span>Lluvia ${p.length ? n(Math.max(...p)) : "–"} %</span><span>Viento hasta ${n(Math.max(...w))} km/h</span></div>`;
   }).join("");
@@ -120,10 +121,39 @@ ${marks.map(j => `<circle cx="${x(j)}" cy="${y(v[j])}" r="5" fill="var(--temp)" 
   };
   box.onpointerleave = () => { $("tip").hidden = true; $("cross").setAttribute("d", ""); };
 }
+// Lluvia por hora de las próximas 12: la altura y el color indican la cantidad; abajo va la probabilidad.
+const mm = v => v.toLocaleString("es-AR", { maximumFractionDigits: 1 });
+const force = v => v < 2.5 ? ["leve", "var(--r1)"] : v < 7.5 ? ["moderada", "var(--r2)"] : ["fuerte", "var(--r3)"];
+// Anillo: una vuelta son 12 horas, con 5 marcas por hora. La marca crece y se oscurece con la cantidad.
+function ring(list, say) {
+  const c = data.current, hh = j => list[j].t.slice(11, 13) + " h";
+  const ticks = [...Array(60)].map((_, k) => { const h = list[Math.floor(k / 5)], wet = h.mm >= .1, out = !wet ? 122 : h.mm < 2.5 ? 126 : h.mm < 7.5 ? 132 : 138; return `<path transform="rotate(${k * 6} 160 160)" stroke="${wet ? force(h.mm)[1] : "var(--dry)"}" d="M160 ${160 - out}V62"/>`; }).join("");
+  $("anillo").innerHTML = `<svg viewBox="-14 0 348 320" role="img" aria-label="Próximas 12 horas. ${say} Ahora, ${n(c.temperature_2m)} grados."><g stroke-width="6">${ticks}</g><g text-anchor="middle"><text class="a" x="160" y="14">Ahora</text><text x="318" y="165">${hh(3)}</text><text x="160" y="316">${hh(6)}</text><text x="2" y="165">${hh(9)}</text><text class="t" x="188" y="172">${n(c.temperature_2m)}°</text><text class="s" x="160" y="206">Sensación ${n(c.apparent_temperature)}°</text></g><svg x="78" y="122" width="58" height="58" viewBox="0 0 64 64">${icon(wx(c.weather_code).k, c.is_day)}</svg></svg>`;
+}
+function drawRain() {
+  const list = hours.slice(0, 12), box = $("lluvia-c"), ok = list.length == 12 && list.every(h => h.mm != null);
+  $("lluvia").hidden = !ok;
+  if (!ok) return;
+  const total = list.reduce((s, h) => s + h.mm, 0), top = list.reduce((a, b) => b.mm > a.mm ? b : a), pmax = Math.max(...list.map(h => h.p || 0)), hh = t => t.slice(11, 13), end = t => String((+hh(t) + 1) % 24).padStart(2, "0");
+  $("lluvia-t").textContent = total >= .1 ? `Se esperan ${mm(total)} mm en total. Lo más fuerte, entre las ${hh(top.t)} y las ${end(top.t)} h.` : pmax >= 20 ? `${pmax >= 50 ? "Puede llover" : "Lluvia poco probable"} (hasta ${n(pmax)} %), sin una cantidad apreciable en el pronóstico.` : "Sin lluvia prevista.";
+  ring(list, $("lluvia-t").textContent);
+  const show = total >= .1, W = box.clientWidth;
+  box.hidden = $("lluvia-k").hidden = !show;
+  if (!show || !W) return;
+  const cw = W / list.length, bw = Math.min(56, cw - 4), max = Math.max(4, top.mm), x = j => cw * (j + .5), y = v => 128 - v / max * 100;
+  box.innerHTML = `<svg role="img" aria-label="Lluvia por hora. ${$("lluvia-t").textContent}">${list.map((h, j) => { const b = 128 - y(h.mm), r = Math.min(4, b / 2, bw / 2), l = x(j) - bw / 2; return (h.mm >= .1 ? `<path fill="${force(h.mm)[1]}" d="M${l} 128v${r - b}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V128z"/><text class="v" x="${x(j)}" y="${y(h.mm) - 7}" text-anchor="middle">${mm(h.mm)}</text>` : "") + `<text x="${x(j)}" y="148" text-anchor="middle">${hh(h.t)}</text><text class="p" x="${x(j)}" y="168" text-anchor="middle">${n(h.p)}</text>`; }).join("")}<path stroke="var(--line)" d="M0 128.500H${W}"/></svg><div class="tip" hidden></div>`;
+  const tip = box.lastChild;
+  box.onpointermove = box.onpointerdown = e => {
+    const j = Math.max(0, Math.min(list.length - 1, Math.floor((e.clientX - box.getBoundingClientRect().left) / cw))), h = list[j];
+    tip.hidden = false; tip.textContent = `${hh(h.t)} a ${end(h.t)} h: ${h.mm >= .1 ? `${mm(h.mm)} mm, lluvia ${force(h.mm)[0]}` : "sin lluvia apreciable"} (${n(h.p)} %)`;
+    tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, x(j) - tip.offsetWidth / 2)) + "px";
+  };
+  box.onpointerleave = () => tip.hidden = true;
+}
 async function load() {
   const me = ++req, id = cur.id, key = "smp:" + id;
   try {
-    const d = await api({ latitude: cur.lat, longitude: cur.lon, forecast_days: 8, current: "temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m", hourly: "temperature_2m,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset" });
+    const d = await api({ latitude: cur.lat, longitude: cur.lon, forecast_days: 8, current: "temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m", hourly: "temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset" });
     if (me != req) return;
     d.daily = Object.fromEntries(Object.entries(d.daily).map(([k, a]) => [k, a.slice(0, 7)]));
     data = d; store.set(key, d); $("note").textContent = ""; render();
@@ -203,7 +233,7 @@ $("s-more").onclick = () => { menu(false); navigator.share({ title: "SMP", ...sh
 document.addEventListener("click", e => { if (!$("sbox").contains(e.target)) menu(false); });
 document.addEventListener("keydown", e => { if (e.key == "Escape" && !$("smenu").hidden) { menu(false); $("share").focus(); } });
 const refresh = () => { tick = Date.now(); load(); loadZones(); loadSmn(); loadInmet(); Rio.refresh(); };
-const ro = new ResizeObserver(draw); ro.observe($("chart"));
+const ro = new ResizeObserver(() => { draw(); drawRain(); }); ro.observe($("chart")); ro.observe($("lluvia-c"));
 showView(); go(true); loadZones(); loadSmn(); Rio.refresh(); tick = Date.now();
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - tick > 10 * 60e3) refresh(); });

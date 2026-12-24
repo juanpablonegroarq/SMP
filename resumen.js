@@ -30,11 +30,12 @@
   const head = d => ["*SMP: el tiempo en CABA*", long(d, { weekday: "long", day: "numeric", month: "long" }), ""];
   const foot = src => ["", `Hora por hora y radar: ${LINK}`, `Datos: ${src}`];
 
+  // Open-Meteo da la lluvia de la hora anterior; por eso cada hora toma el valor de la siguiente.
   function text(f, { rio, now = new Date() } = {}) {
     const d = today(now), i = f.daily.time.indexOf(d), D = f.daily, H = f.hourly;
     if (i < 0) throw Error("el pronóstico no incluye el día de hoy");
     const hour = +now.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit" }).slice(0, 2);
-    const hs = H.time.map((t, k) => ({ d: t.slice(0, 10), h: +t.slice(11, 13), t: H.temperature_2m[k], p: H.precipitation_probability[k] ?? 0, c: H.weather_code[k] })).filter(x => x.d == d && x.h >= hour && x.t != null);
+    const hs = H.time.map((t, k) => ({ d: t.slice(0, 10), h: +t.slice(11, 13), t: H.temperature_2m[k], p: H.precipitation_probability[k + 1] ?? 0, c: H.weather_code[k + 1] })).filter(x => x.d == d && x.h >= hour && x.t != null);
     const parts = [["Por la mañana", 6, 12], ["Por la tarde", 12, 18], ["Por la noche", 18, 24]].map(([n, a, b]) => { const s = hs.filter(x => x.h >= a && x.h < b); if (!s.length) return ""; const lo = r(min(s.map(x => x.t))), hi = r(max(s.map(x => x.t))); return `${n}: ${lo == hi ? lo : `${lo}° a ${hi}`}°, ${name(max(s.map(x => x.c)))}`; });
     const dir = ["norte", "noreste", "este", "sudeste", "sur", "sudoeste", "oeste", "noroeste"][r(D.wind_direction_10m_dominant[i] / 45) % 8], uv = r(D.uv_index_max[i]);
     const next = [1, 2, 3].map(k => i + k).filter(j => D.temperature_2m_max[j] != null).map(j => { const pt = D.precipitation_probability_max[j]; return `${long(D.time[j], { weekday: "long" })}: ${r(D.temperature_2m_min[j])}° a ${r(D.temperature_2m_max[j])}°, ${pt >= 50 ? "lluvia probable" : pt >= 20 && wet(D.weather_code[j]) ? "lluvia posible" : pt >= 20 ? "lluvia poco probable" : "sin lluvia prevista"}${pt >= 20 ? ` (${pt} %)` : ""}`; });
