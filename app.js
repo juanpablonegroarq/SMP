@@ -14,7 +14,7 @@ const svg = (c, day) => `<svg viewBox="0 0 64 64" role="img" aria-label="${wx(c)
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 const find = id => LOCALIDADES.find(l => l.id === id);
 const zones = [...new Set(LOCALIDADES.map(l => l.zona))];
-let cur, data, smn, hours = [], days = [], req = 0, tick = 0, view = store.get("smp:vista") || "hora", dayAt = 0;
+let cur, data, smn, inmet, hours = [], days = [], req = 0, tick = 0, view = store.get("smp:vista") || "hora", dayAt = 0;
 
 async function api(params) {
   const r = await fetch(API + "?" + new URLSearchParams({ timezone: TZ, ...params }), { signal: AbortSignal.timeout(15000) });
@@ -87,6 +87,7 @@ function showSmn() {
   const now = Date.now(), fresh = smn?.estaciones.filter(e => e.obs?.temp != null && now - Date.parse(e.obs.hora + ":00-03:00") < 3 * 36e5) || [], e = nearest(fresh);
   rain(e);
   $("medido").textContent = e ? `Medido por el SMN en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}: ${e.obs.temp.toLocaleString("es-AR")}°, ${e.obs.estado.toLowerCase()}.` : "";
+  if (!e && inmet?.id == cur.id && now - inmet.at < 3 * 36e5) $("medido").textContent = `Medido por el INMET en ${inmet.nombre}, a ${inmet.km} km, a las ${inmet.hora}: ${inmet.temp.toLocaleString("es-AR")}°${inmet.mm > 0 ? `, con ${inmet.mm.toLocaleString("es-AR")} mm de lluvia en la última hora` : ""}.`;
 }
 // Aviso: lluvia medida por el SMN en la última hora o probable en las próximas 12.
 function rain(e) {
@@ -154,11 +155,25 @@ function go(first) {
   $("oficial").href = br ? "https://portal.inmet.gov.br/" : "https://www.smn.gob.ar/alertas";
   $("oficial").textContent = br ? "Instituto Nacional de Meteorología de Brasil (INMET)" : "Servicio Meteorológico Nacional";
   $("links").innerHTML = [["Ventusky", `https://www.ventusky.com/?p=${cur.lat};${cur.lon};9&l=radar`], ["Windguru", "https://www.windguru.cz/"], ["AccuWeather", "https://www.accuweather.com/"], ...(br ? [] : [["Radar del SMN", "https://www.smn.gob.ar/radar"]])].map(l => `<a href="${l[1]}">${l[0]}</a>`).join("");
-  drawZones(now); load(); Rio.go(cur); ventusky(); if (!first) scrollTo(0, 0);
+  drawZones(now); load(); loadInmet(); Rio.go(cur); ventusky(); if (!first) scrollTo(0, 0);
 }
 async function loadSmn() {
   try { const r = await fetch("datos/smn.json", { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); smn = await r.json(); } catch (e) { console.error(e); return; }
   if (data) { showView(); showSmn(); }
+}
+// Brasil: última medición de la estación automática del INMET más cercana al municipio. Las horas vienen en UTC.
+async function loadInmet() {
+  const p = cur;
+  if (!p.ibge) return;
+  try {
+    const r = await fetch("https://apiprevmet3.inmet.gov.br/estacao/proxima/" + p.ibge, { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw Error("HTTP " + r.status);
+    const { estacao: e, dados: d } = await r.json(), h = String(d.HR_MEDICAO).padStart(4, "0"), at = Date.parse(`${d.DT_MEDICAO}T${h.slice(0, 2)}:${h.slice(2)}:00Z`), temp = parseFloat(d.TEM_INS);
+    if (!isFinite(at) || !(temp > -30 && temp < 55)) return;
+    const mm = parseFloat(d.CHUVA);
+    inmet = { id: p.id, at, temp, mm: mm < 300 ? mm : 0, km: Math.round(e.DISTANCIA_EM_KM), nombre: e.NOME.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()), hora: new Date(at).toLocaleTimeString("es-AR", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }) };
+  } catch (e) { console.error(e); return; }
+  if (data && cur == p) showSmn();
 }
 function ventusky() {
   const at = `${cur.lat};${cur.lon}`;
@@ -187,7 +202,7 @@ $("s-copy").onclick = async () => {
 $("s-more").onclick = () => { menu(false); navigator.share({ title: "SMP", ...shared() }).catch(() => {}); };
 document.addEventListener("click", e => { if (!$("sbox").contains(e.target)) menu(false); });
 document.addEventListener("keydown", e => { if (e.key == "Escape" && !$("smenu").hidden) { menu(false); $("share").focus(); } });
-const refresh = () => { tick = Date.now(); load(); loadZones(); loadSmn(); Rio.refresh(); };
+const refresh = () => { tick = Date.now(); load(); loadZones(); loadSmn(); loadInmet(); Rio.refresh(); };
 const ro = new ResizeObserver(draw); ro.observe($("chart"));
 showView(); go(true); loadZones(); loadSmn(); Rio.refresh(); tick = Date.now();
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);

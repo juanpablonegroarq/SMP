@@ -1,4 +1,5 @@
 // Localidades de la app. Para sumar una, agregá una línea:
+// En Brasil, sumá al final el código IBGE del municipio: con él se busca la estación del INMET más cercana.
 // id (sin espacios ni acentos, va en el enlace), nombre, zona, latitud, longitud.
 const LOCALIDADES = [
   ["centro", "Centro", "CABA", -34.6037, -58.3816],
@@ -25,5 +26,5 @@ const LOCALIDADES = [
   ["la-plata", "La Plata", "Zona sur", -34.9215, -57.9545],
   ["brandsen", "Brandsen", "Zona sur", -35.1684, -58.2343],
   ["villa-la-angostura", "Villa La Angostura", "Patagonia", -40.7617, -71.6463],
-  ["pipa", "Pipa", "Brasil", -6.2303, -35.0464]
-].map(([id, nombre, zona, lat, lon]) => ({ id, nombre, zona, lat, lon }));
+  ["pipa", "Pipa", "Brasil", -6.2303, -35.0464, "2414209"]
+].map(([id, nombre, zona, lat, lon, ibge]) => ({ id, nombre, zona, lat, lon, ibge }));
