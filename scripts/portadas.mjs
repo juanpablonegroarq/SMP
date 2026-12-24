@@ -17,8 +17,22 @@ const CSS = `body>*:not(#hero),#loc,#sbox{display:none!important}
 #disc{position:absolute;z-index:2;right:44px;top:22px;width:530px}#sky{width:92px;height:92px}#temp{font-size:138px}#sens{font-size:25px}#scene{opacity:.75}`;
 
 let batch;
+const SAVED = "datos/pronostico.json";
 // Un solo pedido con todas las localidades, con las mismas variables que pide la app.
+// Open-Meteo a veces rechaza a los servidores de GitHub por exceso de pedidos: entonces se usa el último pronóstico publicado, de hasta 6 horas.
 async function forecast(params) {
+  let all;
+  try { all = await fresh(params); }
+  catch (e) {
+    const r = await fetch(SITE + SAVED), old = r.ok ? await r.json() : [];
+    if (old.length != places.length || Date.now() - Date.parse(old[0].current.time + ":00-03:00") > 6 * 36e5) throw e;
+    console.warn(`${e.message}. Se usa el pronóstico de las ${old[0].current.time.slice(11)}.`);
+    all = old;
+  }
+  fs.writeFileSync(path.join(site, SAVED), JSON.stringify(all));
+  return all;
+}
+async function fresh(params) {
   const q = new URLSearchParams(params);
   q.set("latitude", places.map(p => p.lat).join()); q.set("longitude", places.map(p => p.lon).join());
   for (let i = 1; ; i++) {
@@ -26,7 +40,7 @@ async function forecast(params) {
       const r = await fetch("https://api.open-meteo.com/v1/forecast?" + q, { signal: AbortSignal.timeout(40000) });
       if (!r.ok) throw Error("Open-Meteo respondió " + r.status);
       return await r.json();
-    } catch (e) { if (i == 3) throw e; await new Promise(r => setTimeout(r, 5000 * i)); }
+    } catch (e) { if (i == 3) throw e; await new Promise(r => setTimeout(r, 15000 * i)); }
   }
 }
 // Probabilidad más alta de las próximas 12 horas. Cada valor corresponde a la hora anterior.
@@ -51,9 +65,10 @@ async function draw() {
     });
     fs.mkdirSync(out, { recursive: true });
     await page.goto(SITE + "#" + places[0].id);
-    await page.addStyleTag({ content: CSS });
     while (!batch) await page.waitForTimeout(100);
     const all = await batch;
+    await page.goto(SITE + "?con-datos#" + places[0].id); // Si el pronóstico tardó, la primera carga pudo quedar sin datos.
+    await page.addStyleTag({ content: CSS });
     for (const [k, p] of places.entries()) {
       await page.evaluate(id => { location.hash = id; }, p.id);
       await page.waitForFunction(n => document.getElementById("place").textContent == n && document.querySelector("#anillo path") && document.getElementById("meta").textContent, p.nombre, { timeout: 20000 });
