@@ -204,7 +204,7 @@ function go(first) {
   $("oficial").href = br ? "https://portal.inmet.gov.br/" : "https://www.smn.gob.ar/alertas";
   $("oficial").textContent = br ? "Instituto Nacional de Meteorología de Brasil (INMET)" : "Servicio Meteorológico Nacional";
   $("links").innerHTML = [["Ventusky", `https://www.ventusky.com/?p=${cur.lat};${cur.lon};9&l=radar`], ["Windguru", "https://www.windguru.cz/"], ["AccuWeather", "https://www.accuweather.com/"], ...(br ? [] : [["Radar del SMN", "https://www.smn.gob.ar/radar"]])].map(l => `<a href="${l[1]}">${l[0]}</a>`).join("");
-  drawZones(now); load(); loadInmet(); Rio.go(cur); Mareas.go(cur); ventusky(); if (!first) scrollTo(0, 0);
+  drawZones(now); load(); loadInmet(); Rio.go(cur); Mareas.go(cur); Camaras.go(cur); ventusky(); if (!first) scrollTo(0, 0);
 }
 async function loadSmn() {
   try { const r = await fetch("datos/smn.json", { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); smn = await r.json(); } catch (e) { console.error(e); return; }
@@ -259,9 +259,9 @@ $("s-copy").onclick = async () => {
 $("s-more").onclick = () => { menu(false); navigator.share({ title: "SMP", ...shared() }).catch(() => {}); };
 document.addEventListener("click", e => { if (!$("sbox").contains(e.target)) menu(false); });
 document.addEventListener("keydown", e => { if (e.key == "Escape" && !$("smenu").hidden) { menu(false); $("share").focus(); } });
-const refresh = () => { tick = Date.now(); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); loadSmn(); loadSat(); loadInmet(); Rio.refresh(); Mareas.refresh(); };
+const refresh = () => { tick = Date.now(); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); loadSmn(); loadSat(); loadInmet(); Rio.refresh(); Mareas.refresh(); Camaras.refresh(); };
 const ro = new ResizeObserver(() => { draw(); drawRain(); }); ro.observe($("chart")); ro.observe($("lluvia-c"));
-showView(); go(true); loadZones(); loadSmn(); loadSat(); Rio.refresh(); tick = Date.now();
+showView(); go(true); loadZones(); loadSmn(); loadSat(); Camaras.refresh(); Rio.refresh(); tick = Date.now();
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - tick > 10 * 60e3) refresh(); });
 addEventListener("online", refresh);

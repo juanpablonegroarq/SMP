@@ -50,7 +50,7 @@ iframe{width:100%;height:min(75vh,480px);border:0;display:block}.links{display:f
 details{margin-top:14px}summary{cursor:pointer;min-height:44px;line-height:44px}table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:6px;border-top:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
 footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inherit}footer p+p{margin-top:8px}
 @media(max-width:520px){.day{grid-template-columns:78px 30px 44px 32px 1fr 32px;gap:6px}#sbox{flex:1}#share{width:100%}#loc{flex:2}.top h1{width:100%}.top img{width:72px;height:72px;margin:auto}}
-</style></head><body>
+#cam-f iframe{display:block;width:100%;height:auto;max-width:800px;aspect-ratio:16/9;border:0;border-radius:12px;margin-top:16px}</style></head><body>
 <header id="hero">
 <div class="in"><div class="top"><h1><img src="logo.svg" alt="SMP" width="64" height="64"></h1><select id="loc" aria-label="Localidad"></select><div id="sbox"><button id="share" type="button" aria-expanded="false" aria-controls="smenu">Compartir</button><div id="smenu" hidden><a id="s-wa" target="_blank" rel="noopener">WhatsApp</a><button id="s-copy" type="button">Copiar enlace</button><button id="s-more" type="button">Más opciones</button></div></div></div>
 <div id="now" aria-live="polite"><div id="disc"><svg id="anillo" viewBox="0 0 360 360" role="img"></svg><div><svg id="sky" viewBox="0 0 64 64" aria-hidden="true"></svg><p id="temp">–°</p><p id="sens"></p></div></div>
@@ -72,6 +72,8 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 </main>
 <section class="band"><div class="in"><h2>Radar de lluvia</h2><div id="vf"></div>
 <p class="note">Mapa animado de Ventusky: usá sus controles para ver cómo se movió la lluvia. El aviso de lluvia de arriba no se calcula con esta imagen.</p></div></section>
+<section id="cam" hidden><div class="in"><h2>Cámaras cercanas</h2><p id="cam-t"></p><div class="tabs" id="cam-s" style="margin-top:14px"></div><div id="cam-f"></div>
+<p class="note"><span id="cam-p"></span><span id="cam-w">Webcams provided by <a href="https://www.windy.com/">windy.com</a> (<a href="https://www.windy.com/webcams/add">add a webcam</a>).</span> Mirá el cielo tocando reproducir: la app no usa la imagen para el pronóstico.</p></div></section>
 <section id="mar" hidden><div class="in"><h2 id="mar-t">Mareas</h2><p id="mar-e" class="note" hidden>Las mareas no están disponibles en este momento.</p><div id="mar-f"></div><div id="mar-c" class="ch"></div>
 <details id="mar-d"><summary>Ver las mareas de la semana</summary><table><thead><tr><th>Día</th><th>Pleamar</th><th>Bajamar</th></tr></thead><tbody id="mar-p"></tbody></table></details>
 <p class="note">Horas y alturas estimadas: pueden diferir unos 10 minutos de la tabla local, y el viento y las olas también influyen. Antes de caminar por playas que quedan aisladas con la pleamar, consultá la <a id="mar-tabla">tabla local</a> o la <a href="https://www.marinha.mil.br/chm/tabuas-de-mare">oficial de la Marina de Brasil</a>. No sirve para navegar.</p></div></section>
@@ -83,5 +85,5 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 <p><a href="resumen.html">Resumen del día en CABA, para copiar en WhatsApp</a></p>
 <p>Comparar con otros pronósticos:</p><div class="links" id="links"></div></div></footer>
 <script src="localidades.js"></script><script src="ajuste.js"></script>
-<script src="rio.js"></script><script src="mareas.js"></script>
+<script src="rio.js"></script><script src="mareas.js"></script><script src="camaras.js"></script>
 <script src="app.js"></script></body></html>

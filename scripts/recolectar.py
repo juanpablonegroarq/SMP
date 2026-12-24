@@ -8,6 +8,7 @@ import datetime as dt
 import io
 import json
 import math
+import os
 import pathlib
 import re
 import statistics
@@ -67,10 +68,10 @@ ESCALAS_DIARIAS = [
 ]
 
 
-def bajar(url):
+def bajar(url, cabeceras=None):
     for intento in range(3):
         try:
-            pedido = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; weather-app)"})
+            pedido = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; weather-app)", **(cabeceras or {})})
             with urllib.request.urlopen(pedido, timeout=60) as r:
                 return r.read()
         except Exception as e:  # noqa: BLE001
@@ -204,6 +205,11 @@ def pixel(f, lat, lon):
     return salida
 
 
+def lugares():
+    texto = (DATOS.parent / "localidades.js").read_text(encoding="utf-8")
+    return [(i, float(la), float(lo)) for i, la, lo in re.findall(r'\["([\w-]+)", "[^"]+", "[^"]+", (-?[\d.]+), (-?[\d.]+)', texto)]
+
+
 def satelite():
     """Porcentaje de nubes sobre cada localidad en la última imagen del GOES-19 (cuadro de unos 10 km)."""
     import h5py
@@ -216,12 +222,11 @@ def satelite():
             break
     if not claves:
         raise RuntimeError("no hay imágenes recientes")
-    lugares = re.findall(r'\["([\w-]+)", "[^"]+", "[^"]+", (-?[\d.]+), (-?[\d.]+)', (DATOS.parent / "localidades.js").read_text(encoding="utf-8"))
     with h5py.File(io.BytesIO(bajar(GOES + claves[-1]))) as f:
         fin = dt.datetime.fromisoformat(f.attrs["time_coverage_end"].decode()[:19]).replace(tzinfo=dt.timezone.utc)
         nubes = {}
-        for nombre, lat, lon in lugares:
-            i, j = pixel(f, float(lat), float(lon))
+        for nombre, lat, lon in lugares():
+            i, j = pixel(f, lat, lon)
             # 0 y 1: despejado; 2 y 3: con nubes; 255: sin dato.
             v = [int(x) for x in f["ACM"][i - 2:i + 3, j - 2:j + 3].ravel() if x <= 3]
             if len(v) >= 15:
@@ -231,10 +236,36 @@ def satelite():
     return {"hora": fin.astimezone(AR).strftime("%Y-%m-%dT%H:%M"), "nubes": nubes}
 
 
+def camaras():
+    """Cámaras activas de Windy cerca de las localidades. La clave va en la variable WINDY_KEY, nunca en el código."""
+    archivo, clave = DATOS / "camaras.json", os.environ.get("WINDY_KEY", "").strip()
+    try:
+        previo = json.loads(archivo.read_text(encoding="utf-8"))
+        if dt.datetime.now(AR) - dt.datetime.fromisoformat(previo["actualizado"]) < dt.timedelta(hours=12):
+            return previo
+    except (OSError, ValueError, KeyError):
+        pass
+    if not clave:
+        raise RuntimeError("falta la clave WINDY_KEY")
+    # Pocos pedidos: uno cubre todas las localidades a menos de 40 km de su centro.
+    centros, encontradas = [], {}
+    for _, lat, lon in lugares():
+        if any(math.hypot(lat - a, (lon - b) * math.cos(math.radians(lat))) * 111 < 40 for a, b in centros):
+            continue
+        centros.append((lat, lon))
+        q = urllib.parse.urlencode({"nearby": f"{lat},{lon},70", "limit": 50, "include": "location,player"}, safe=",")
+        for c in json.loads(bajar("https://api.windy.com/webcams/api/v3/webcams?" + q, {"x-windy-api-key": clave})).get("webcams", []):
+            ver = (c.get("player") or {}).get("day")
+            if c.get("status") == "active" and ver:
+                encontradas[c["webcamId"]] = {"id": c["webcamId"], "nombre": c["title"], "lat": c["location"]["latitude"], "lon": c["location"]["longitude"], "ver": ver}
+        time.sleep(0.3)
+    return {"camaras": list(encontradas.values())}
+
+
 def main():
     DATOS.mkdir(exist_ok=True)
     mal = 0
-    for nombre, f in (("smn", smn), ("rio", rio), ("satelite", satelite)):
+    for nombre, f in (("smn", smn), ("rio", rio), ("satelite", satelite), ("camaras", camaras)):
         try:
             datos = {"actualizado": dt.datetime.now(AR).isoformat(timespec="minutes"), **f()}
             (DATOS / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -242,7 +273,7 @@ def main():
         except Exception as e:  # noqa: BLE001
             mal += 1
             print(f"Falló {nombre}; queda el archivo anterior. {e}")
-    sys.exit(mal == 3)
+    sys.exit(mal == 4)
 
 
 if __name__ == "__main__":

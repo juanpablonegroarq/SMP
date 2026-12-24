@@ -8,6 +8,7 @@ El tiempo por localidad en el AMBA, el interior bonaerense, Santa Fe, Villa La A
 - **Mareas:** `mareas.js` las calcula con Open-Meteo para las localidades de su lista (Pipa), con un ajuste a la tabla local.
 - **Resumen diario de CABA:** `resumen.html` lo muestra listo para copiar; `node scripts/resumen.mjs` lo escribe en la terminal.
 - **Lluvia y cielo de ahora:** `ajuste.js` descarta la lluvia débil que otros modelos no confirman y usa las nubes que ve el satélite GOES-19 (`datos/satelite.json`).
+- **Cámaras:** transmisiones de YouTube listadas en `camaras.js` y las de Windy, a menos de 30 km. La clave se guarda en el secreto `WINDY_KEY` del repositorio; sin ella, solo aparecen las de YouTube.
 - **Fuentes:** Open-Meteo (uso no comercial), GOES-19 (NOAA), SMN, INMET (Brasil), INA y Ventusky.
 
 Si el repositorio pasa 60 días sin cambios, GitHub pausa la actualización automática. Se reactiva desde la pestaña Actions.
