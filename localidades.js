@@ -23,5 +23,6 @@ const LOCALIDADES = [
   ["florencio-varela", "Florencio Varela", "Zona sur", -34.8050, -58.2760],
   ["ezeiza", "Ezeiza", "Zona sur", -34.8540, -58.5230],
   ["la-plata", "La Plata", "Zona sur", -34.9215, -57.9545],
-  ["brandsen", "Brandsen", "Zona sur", -35.1684, -58.2343]
+  ["brandsen", "Brandsen", "Zona sur", -35.1684, -58.2343],
+  ["villa-la-angostura", "Villa La Angostura", "Patagonia", -40.7617, -71.6463]
 ].map(([id, nombre, zona, lat, lon]) => ({ id, nombre, zona, lat, lon }));

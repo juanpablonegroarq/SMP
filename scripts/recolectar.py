@@ -33,6 +33,7 @@ SMN_ESTACIONES = [
     ("Morón", "MORON_AERO", -34.6667, -58.6333),
     ("Ezeiza", "EZEIZA_AERO", -34.8167, -58.5333),
     ("La Plata", "LA_PLATA_AERO", -34.95, -57.8833),
+    ("Bariloche", "BARILOCHE_AERO", -41.1333, -71.15),
 ]
 # Escalas del INA: código, nombre, lat, lon, aguas bajas, alerta y evacuación (m, cero de cada escala)
 ESCALAS = [
@@ -110,7 +111,7 @@ def smn():
     estaciones = [{"nombre": n, "lat": la, "lon": lo, "obs": obs.get(n), "dias": pro.get(p, [])}
                   for n, p, la, lo in SMN_ESTACIONES if n in obs or p in pro]
     if not estaciones:
-        raise RuntimeError("el SMN no devolvió ninguna estación del AMBA")
+        raise RuntimeError("el SMN no devolvió ninguna de las estaciones")
     return {"estaciones": estaciones}
 
 

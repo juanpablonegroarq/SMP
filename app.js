@@ -2,12 +2,12 @@
 {
 const $ = id => document.getElementById(id), API = "https://api.open-meteo.com/v1/forecast", TZ = "America/Argentina/Buenos_Aires";
 const n = v => v == null || !isFinite(v) ? "–" : Math.round(v).toLocaleString("es-AR");
-const CODES = [[[0],"Despejado","sol"],[[1],"Mayormente despejado","sol"],[[2],"Parcialmente nublado","algo"],[[3],"Nublado","nube"],[[45,48],"Niebla","niebla"],[[51,53,55,56,57],"Llovizna","lluvia"],[[61,80],"Lluvia leve","lluvia"],[[63,81],"Lluvia","lluvia"],[[65,82],"Lluvia fuerte","lluvia"],[[66,67],"Lluvia helada","lluvia"],[[71,73,75,77,85,86],"Nieve","lluvia"],[[95,96,97,99],"Tormenta","rayo"]];
+const CODES = [[[0],"Despejado","sol"],[[1],"Mayormente despejado","sol"],[[2],"Parcialmente nublado","algo"],[[3],"Nublado","nube"],[[45,48],"Niebla","niebla"],[[51,53,55,56,57],"Llovizna","lluvia"],[[61,80],"Lluvia leve","lluvia"],[[63,81],"Lluvia","lluvia"],[[65,82],"Lluvia fuerte","lluvia"],[[66,67],"Lluvia helada","lluvia"],[[71,73,75,77,85,86],"Nieve","nieve"],[[95,96,97,99],"Tormenta","rayo"]];
 const wx = c => { const f = CODES.find(x => x[0].includes(c)); return f ? { t: f[1], k: f[2] } : { t: "Sin datos", k: "nube" }; };
 const CLOUD = '<path fill="#c9d6e2" stroke="#7f95a9" d="M18 46a10 10 0 0 1 1-20 14 14 0 0 1 27-1 10.500 10.500 0 0 1 1 21z"/>';
 const icon = (k, day = 1) => {
   const star = day ? '<circle cx="32" cy="32" r="13" fill="#ffc928"/><path stroke="#ffc928" stroke-width="4" stroke-linecap="round" d="M32 8v5M32 51v5M8 32h5M51 32h5M15 15l3 3M46 46l3 3M15 49l3-3M46 18l3-3"/>' : '<path fill="#f3d97a" stroke="#b99a35" d="M40 12a21 21 0 1 0 12 30A18 18 0 0 1 40 12z"/>';
-  const extra = { lluvia: '<path stroke="#4d9fe6" stroke-width="4" stroke-linecap="round" d="M22 51l-2 6M33 51l-2 6M44 51l-2 6"/>', rayo: '<path fill="#ffc928" stroke="#b98a00" d="M35 42l-9 11h6l-3 9 11-13h-7l4-7z"/>', niebla: '<path stroke="#8fa3b5" stroke-width="4" stroke-linecap="round" d="M16 52h32M22 59h22"/>' }[k] || "";
+  const extra = { nieve: '<path stroke="#7fb4e6" stroke-width="5" stroke-linecap="round" d="M22 53v.1M33 53v.1M44 53v.1M27 60v.1M39 60v.1"/>', lluvia: '<path stroke="#4d9fe6" stroke-width="4" stroke-linecap="round" d="M22 51l-2 6M33 51l-2 6M44 51l-2 6"/>', rayo: '<path fill="#ffc928" stroke="#b98a00" d="M35 42l-9 11h6l-3 9 11-13h-7l4-7z"/>', niebla: '<path stroke="#8fa3b5" stroke-width="4" stroke-linecap="round" d="M16 52h32M22 59h22"/>' }[k] || "";
   return k == "sol" ? star : k == "algo" ? `<g transform="translate(14 -6) scale(.8)">${star}</g>${CLOUD}` : CLOUD + extra;
 };
 const svg = (c, day) => `<svg viewBox="0 0 64 64" role="img" aria-label="${wx(c).t}">${icon(wx(c).k, day)}</svg>`;
@@ -25,16 +25,16 @@ $("loc").innerHTML = zones.map(z => `<optgroup label="${z}">${LOCALIDADES.filter
 
 // Primera hora con lluvia: probable (50 % o más) o, si no hay, posible (20 % o más y el modelo da lluvia).
 function nextRain(list) {
-  const wet = h => ["lluvia", "rayo"].includes(wx(h.c).k);
+  const wet = h => ["lluvia", "nieve", "rayo"].includes(wx(h.c).k);
   let i = list.findIndex(h => h.p >= 50), word = "probable";
   if (i < 0) { i = list.findIndex(h => h.p >= 20 && wet(h)); word = "posible"; }
   if (i < 0) return null;
   const h = list[i], storm = wx(h.c).k == "rayo";
-  return { i, p: h.p, sure: word == "probable", text: `${storm ? "Tormenta" : wet(h) && h.c < 60 ? "Llovizna" : "Lluvia"} ${word}`, at: `desde las ${h.t.slice(11, 13)} h${h.t.slice(0, 10) != list[0].t.slice(0, 10) ? " de mañana" : ""}` };
+  return { i, p: h.p, sure: word == "probable", text: `${storm ? "Tormenta" : wx(h.c).k == "nieve" ? "Nieve" : wet(h) && h.c < 60 ? "Llovizna" : "Lluvia"} ${word}`, at: `desde las ${h.t.slice(11, 13)} h${h.t.slice(0, 10) != list[0].t.slice(0, 10) ? " de mañana" : ""}` };
 }
 function headline(h, raining) {
   const r = nextRain(h.slice(0, 24));
-  return !r ? (raining ? "Más tarde, sin lluvia prevista." : "Sin lluvia prevista en las próximas 24 horas.") : r.i == 0 ? (raining ? "Sigue la lluvia en esta hora." : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
+  return !r ? (raining ? "Más tarde, sin lluvia prevista." : "Sin lluvia prevista en las próximas 24 horas.") : r.i == 0 ? (raining ? "Sigue en las próximas horas." : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
 }
 function render() {
   const c = data.current, H = data.hourly, D = data.daily, w = wx(c.weather_code);
@@ -45,10 +45,10 @@ function render() {
   hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j], c: H.weather_code[i + j], w: H.wind_speed_10m[i + j], d: H.wind_direction_10m[i + j] }));
   const d0 = D.time.indexOf(nowKey.slice(0, 10));
   if (!hours.length || d0 < 0) return false;
-  $("hero").className = { lluvia: "agua", rayo: "agua", nube: "gris", niebla: "gris" }[w.k] || (c.is_day ? "" : "noche");
+  $("hero").className = { lluvia: "agua", nieve: "gris", rayo: "agua", nube: "gris", niebla: "gris" }[w.k] || (c.is_day ? "" : "noche");
   $("sky").innerHTML = icon(w.k, c.is_day);
   $("temp").textContent = n(c.temperature_2m) + "°";
-  $("say").textContent = w.t + ". " + headline(hours, ["lluvia", "rayo"].includes(w.k));
+  $("say").textContent = w.t + ". " + headline(hours, ["lluvia", "nieve", "rayo"].includes(w.k));
   $("meta").textContent = `Sensación ${n(c.apparent_temperature)}°. Datos de las ${c.time.slice(11, 16)}.`;
   const dir = ["norte","noreste","este","sudeste","sur","sudoeste","oeste","noroeste"][Math.round(c.wind_direction_10m / 45) % 8];
   $("facts").innerHTML = [["Viento del " + dir, n(c.wind_speed_10m) + " km/h"], ["Ráfagas", n(c.wind_gusts_10m) + " km/h"], ["Humedad", n(c.relative_humidity_2m) + " %"], ["Presión", n(c.pressure_msl) + " hPa"], ["UV máximo de hoy", n(D.uv_index_max[d0])], ["Sale y se pone el sol", D.sunrise[d0].slice(11, 16) + " a " + D.sunset[d0].slice(11, 16)]].map(f => `<div><b>${f[1]}</b><span>${f[0]}</span></div>`).join("");
@@ -57,7 +57,9 @@ function render() {
   $("main").hidden = false; draw(); return true;
 }
 const dayName = (d, k) => k == 0 ? "Hoy" : k == 1 ? "Mañana" : new Date(d.t + "T12:00").toLocaleDateString("es-AR", { weekday: "short", day: "numeric" });
-const nearest = list => list.slice().sort((a, b) => Math.hypot(a.lat - cur.lat, (a.lon - cur.lon) * .82) - Math.hypot(b.lat - cur.lat, (b.lon - cur.lon) * .82))[0];
+const km = e => Math.hypot(e.lat - cur.lat, (e.lon - cur.lon) * Math.cos(cur.lat * Math.PI / 180)) * 111;
+// Estación más cercana, hasta 80 km: más lejos no representa a la localidad.
+const nearest = list => list.filter(e => km(e) <= 80).sort((a, b) => km(a) - km(b))[0];
 
 function showView() {
   if (!["hora", "dia", "tres", "semana"].includes(view)) view = "hora";
@@ -70,7 +72,7 @@ function showView() {
   const st = smn && nearest(smn.estaciones.filter(e => e.dias.length));
   $("days").innerHTML = shown.map((d, k) => {
     const o = st?.dias.find(x => x.d == d.t);
-    return `<div class="day"><span>${dayName(d, k)}</span>${svg(D.weather_code[d.j], 1)}<span class="r" title="Probabilidad de lluvia">${n(D.precipitation_probability_max[d.j])} %</span><b>${n(d.lo)}°</b><div class="track"><i style="left:${(d.lo - lo) / span * 100}%;width:${(d.hi - d.lo) / span * 100}%"></i></div><b>${n(d.hi)}°</b>${o ? `<small>Modelo del SMN: ${n(o.min)}° a ${n(o.max)}°, ${o.mm.toLocaleString("es-AR")} mm de lluvia</small>` : ""}</div>`;
+    return `<div class="day"><span>${dayName(d, k)}</span>${svg(D.weather_code[d.j], 1)}<span class="r" title="Probabilidad de lluvia">${n(D.precipitation_probability_max[d.j])} %</span><b>${n(d.lo)}°</b><div class="track"><i style="left:${(d.lo - lo) / span * 100}%;width:${(d.hi - d.lo) / span * 100}%"></i></div><b>${n(d.hi)}°</b>${o ? `<small>Modelo del SMN${km(st) > 25 ? " en " + st.nombre : ""}: ${n(o.min)}° a ${n(o.max)}°, ${o.mm.toLocaleString("es-AR")} mm de lluvia</small>` : ""}</div>`;
   }).join("");
   dayAt = Math.min(dayAt, days.length - 1);
   $("dsel").innerHTML = days.map((d, k) => `<button type="button" data-k="${k}" aria-pressed="${k == dayAt}">${dayName(d, k)}</button>`).join("");
@@ -88,8 +90,8 @@ function showSmn() {
 }
 // Aviso: lluvia medida por el SMN en la última hora o probable en las próximas 12.
 function rain(e) {
-  const c = data.current, r = nextRain(hours.slice(0, 12)), falling = ["lluvia", "rayo"].includes(wx(c.weather_code).k);
-  const seen = e && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 1.5 * 36e5 && /lluvia|llovizna|tormenta|chaparr/i.test(e.obs.estado) && !/hora anterior/i.test(e.obs.estado);
+  const c = data.current, r = nextRain(hours.slice(0, 12)), falling = ["lluvia", "nieve", "rayo"].includes(wx(c.weather_code).k);
+  const seen = e && km(e) <= 25 && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 1.5 * 36e5 && /lluvia|llovizna|tormenta|chaparr/i.test(e.obs.estado) && !/hora anterior/i.test(e.obs.estado);
   $("aviso").className = seen || falling || r?.sure && r.i < 6 ? "si" : "";
   $("aviso").textContent = seen ? `Llueve: el SMN lo midió en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}.` : falling ? `${wx(c.weather_code).t} en ${cur.nombre}, según el pronóstico.` : r ? `${r.text} en ${cur.nombre} ${r.i ? r.at : "en esta hora"} (${n(r.p)} %). Mirá el radar.` : `El pronóstico no da lluvia en ${cur.nombre} en las próximas 12 horas. Mirá el radar por si ya se acerca.`;
 }

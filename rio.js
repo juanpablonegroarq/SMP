@@ -53,5 +53,5 @@ ${pr.length ? `<polygon fill="var(--rain)" opacity=".18" points="${[...pr.map(p 
   function fail() { $("rio-t").textContent = "Río de la Plata"; $("rio-n").textContent = "Las alturas del INA no están disponibles en este momento."; $("rio-d").hidden = true; $("rio-f").replaceChildren(); $("rio-c").replaceChildren(); }
   $("rio-loc").onchange = e => { sel = e.target.value; render(); };
   const ro = new ResizeObserver(render); ro.observe($("rio-c"));
-  return { async refresh() { try { const r = await fetch("datos/rio.json", { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); data = await r.json(); render(); } catch (e) { console.error(e); if (!data) fail(); } }, go(p) { place = p; sel = null; render(); } };
+  return { async refresh() { try { const r = await fetch("datos/rio.json", { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); data = await r.json(); render(); } catch (e) { console.error(e); if (!data) fail(); } }, go(p) { place = p; sel = null; $("rio").hidden = Math.hypot(p.lat + 34.6, p.lon + 58.4) > 1.5; render(); } };
 })();
