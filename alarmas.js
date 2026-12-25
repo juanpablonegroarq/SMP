@@ -108,7 +108,7 @@ const Alarmas = (() => {
       sin.map(a => `<article class="smp n${a.nivel}">${icono(a.tipo)}<div><h2>Atención: posible ${POSIBLE(a)}</h2><p>${cuando(a, now)}. ${esc(a.texto)}</p><p class="f">Cálculo de SMP con el pronóstico. No es una alerta oficial.</p></div></article>`).join("");
     // Resumen en la portada, para que se vea sin bajar.
     const m = [...of, ...sin].reduce((a, b) => !a || b.nivel > a.nivel && !(a.titulo && !b.titulo) ? b : a, null), q = of.length + sin.length - 1;
-    $("chapa").innerHTML = m ? `<button type="button" class="n${m.nivel}">${esc(m.titulo ? titulo(m) : `Atención: posible ${POSIBLE(m)}`)}${q ? ` y ${q} más` : ""}</button>` : "";
+    $("chapa").innerHTML = m ? `<button type="button" class="${m.titulo ? `n${m.nivel}` : `smp p${m.nivel}`}">${esc(m.titulo ? titulo(m) : `Atención: posible ${POSIBLE(m)}`)}${q ? ` y ${q} más` : ""}</button>` : "";
     const edad = data ? (now - Date.parse(data.actualizado)) / 36e5 : 1 / 0, ar = place.lat < -20;
     $("sinalertas").innerHTML = !ar || of.length ? "" : (place.sat ?? place.id) && edad < 3 ? `Sin alertas del SMN para ${esc(place.nombre)}, según los datos de las ${data.actualizado.slice(11, 16)}.` : 'No tengo datos recientes de alertas para este lugar. Miralas en la <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">página del SMN</a>.';
   }
