@@ -134,7 +134,7 @@ function kind(h) {
   return !wet ? null : RAIN[h.g >= 75 || storm && h.mm >= 15 ? 4 : storm ? 3 : h.mm >= 7.5 ? 2 : h.mm >= 1.3 ? 1 : 0];
 }
 // Anillo de la portada: una vuelta son 12 horas. Afuera, una barra por hora: el color es la intensidad y el largo, los milímetros.
-// Adentro, la línea blanca de cada hora se llena según la probabilidad.
+// Adentro, la línea blanca de cada hora se llena según la probabilidad. En el borde, las horas, como en un reloj.
 function ring() {
   const list = hours.slice(0, 12), ok = list.length == 12 && list.every(h => h.mm != null), hh = j => list[j].t.slice(11, 13) + " h", wet = ok && list.some(kind);
   $("total").textContent = wet ? `${mm(list.reduce((s, h) => s + h.mm, 0))} mm en 12 h` : "";
@@ -145,7 +145,7 @@ function ring() {
     const r = kind(h), out = R + (r ? 6 + 34 * Math.min(1, Math.sqrt(h.mm / 5)) : 8), a = j * 30 + 1.5, b = a + 27;
     return `<path d="${arc(out, a, b)}L${at(R, b)}A${R} ${R} 0 0 0 ${at(R, a)}Z" ${r ? `fill="${r[1]}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"` : 'fill="#fff" opacity=".28"'}/><g fill="none" stroke="#fff" stroke-width="6"><path opacity=".25" d="${arc(99, a, b)}"/>${h.p > 0 ? `<path d="${arc(99, a, a + 27 * h.p / 100)}"/>` : ""}</g>`;
   }).join("");
-  $("anillo").innerHTML = `<title>Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${bars}<g text-anchor="middle"><text class="a" x="180" y="19">Ahora</text><text x="345" y="185">${hh(3)}</text><text x="180" y="350">${hh(6)}</text><text x="15" y="185">${hh(9)}</text></g>`;
+  $("anillo").innerHTML = `<title>Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/><g text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${j ? hh(j).slice(0, 2) : "Ahora"}</text>`; }).join("")}</g>`;
 }
 function drawRain() {
   const list = hours.slice(0, 12), box = $("lluvia-c"), ok = list.length == 12 && list.every(h => h.mm != null) && list.reduce((s, h) => s + h.mm, 0) >= .1;
