@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Baja los datos del SMN, del INA y del satélite GOES-19 y los deja en datos/smn.json, datos/rio.json y datos/satelite.json.
+"""Baja los datos del SMN, del INA y del satélite GOES-19 y los deja en datos/smn.json, datos/rio.json, datos/satelite.json y datos/rayos.json.
 
 Hace falta porque esos servicios no están pensados para que un navegador los lea desde otra página.
 Si una fuente falla, se conserva su archivo anterior.
@@ -278,6 +278,41 @@ def satelite():
     return {**actual, "antes": anteriores(actual["hora"])}
 
 
+def rayos():
+    """Rayos de la última media hora cerca de las localidades, del sensor GLM del GOES-19: [latitud y longitud por 100, minutos, cantidad]."""
+    import h5py
+    from concurrent.futures import ThreadPoolExecutor
+
+    ahora, claves = dt.datetime.now(dt.timezone.utc), []
+    for atras in (1, 0):
+        t = ahora - dt.timedelta(hours=atras)
+        claves += re.findall(r"<Key>([^<]+)</Key>", bajar(f"{GOES}?list-type=2&prefix=GLM-L2-LCFA/{t:%Y/%j/%H}/").decode())
+    inicio = lambda c: dt.datetime.strptime(re.search(r"_s(\d{13})", c)[1], "%Y%j%H%M%S").replace(tzinfo=dt.timezone.utc)  # noqa: E731
+    claves = [c for c in claves if ahora - inicio(c) < dt.timedelta(minutes=50)]
+    if not claves:
+        raise RuntimeError("no hay archivos recientes de rayos")
+    fin = inicio(claves[-1]) + dt.timedelta(seconds=20)
+    claves = [c for c in claves if fin - inicio(c) <= dt.timedelta(minutes=30)]
+    if len(claves) < 60:
+        raise RuntimeError("faltan archivos de rayos")
+    with ThreadPoolExecutor(12) as grupo:
+        archivos = list(grupo.map(lambda c: bajar(GOES + c), claves))
+    puntos, celdas = [(la, lo, math.cos(math.radians(la))) for _, la, lo in lugares()], {}
+    for clave, contenido in zip(claves, archivos):
+        minutos = int((fin - inicio(clave)).total_seconds() // 60)
+        with h5py.File(io.BytesIO(contenido)) as f:
+            def valores(dato):
+                d = f[dato]
+                return [float(x) for x in d[:] * float(d.attrs.get("scale_factor", [1])[0]) + float(d.attrs.get("add_offset", [0])[0])]
+
+            for la, lo, calidad in zip(valores("flash_lat"), valores("flash_lon"), f["flash_quality_flag"][:]):
+                if calidad == 0 and -45 < la < 0 and any(math.hypot(la - a, (lo - b) * c) * 111.2 < 150 for a, b, c in puntos):
+                    # Se agrupan los rayos cercanos: el sensor ubica cada uno con unos 10 km de margen.
+                    lugar = (round(la * 25) * 4, round(lo * 25) * 4, minutos // 5 * 5)
+                    celdas[lugar] = celdas.get(lugar, 0) + 1
+    return {"hora": fin.astimezone(AR).strftime("%Y-%m-%dT%H:%M"), "rayos": [[*k, n] for k, n in sorted(celdas.items())]}
+
+
 def camaras():
     """Cámaras activas de Windy cerca de las localidades. La clave va en la variable WINDY_KEY, nunca en el código."""
     archivo, clave = DATOS / "camaras.json", os.environ.get("WINDY_KEY", "").strip()
@@ -307,7 +342,7 @@ def camaras():
 def main():
     DATOS.mkdir(exist_ok=True)
     mal = 0
-    for nombre, f in (("smn", smn), ("rio", rio), ("satelite", satelite), ("camaras", camaras)):
+    for nombre, f in (("smn", smn), ("rio", rio), ("satelite", satelite), ("rayos", rayos), ("camaras", camaras)):
         try:
             datos = {"actualizado": dt.datetime.now(AR).isoformat(timespec="minutes"), **f()}
             (DATOS / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -315,7 +350,7 @@ def main():
         except Exception as e:  # noqa: BLE001
             mal += 1
             print(f"Falló {nombre}; queda el archivo anterior. {e}")
-    sys.exit(mal == 4)
+    sys.exit(mal == 5)
 
 
 if __name__ == "__main__":

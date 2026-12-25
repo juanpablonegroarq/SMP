@@ -67,7 +67,12 @@
   // Sin nubes, o solo con cirrus, no puede estar lloviznando.
   const seco = v => !!v && (v.nubes <= 10 || !!v.tipo?.alta && v.tipo.fina);
   // Código del tiempo de ahora. Con otras nubes, la lluvia del pronóstico queda.
-  function ahora(codigo, v) {
+  // Los rayos detectados hace menos de 45 minutos deciden si hay tormenta: con rayos encima, sí; sin ninguno a 50 km, es solo lluvia.
+  function ahora(codigo, v, rayos, mm) {
+    if (rayos?.edad < 45 && codigo != null) {
+      if (rayos.n10 > 1 && !(v?.nubes <= 10)) return Math.max(codigo, 95);
+      if (codigo >= 95 && !rayos.n50) codigo = !(mm >= .5) ? 51 : mm < 2 ? 61 : mm < 5 ? 63 : 65;
+    }
     if (!v || codigo == null || codigo == 45 || codigo == 48) return codigo;
     if (v.nubes <= 10) return v.nubes ? 1 : 0;
     if (codigo >= 95) return codigo;
