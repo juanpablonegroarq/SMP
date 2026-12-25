@@ -31,8 +31,10 @@ function nextRain(list) {
   if (i < 0) { i = list.findIndex(h => h.p >= 20 && wet(h)); word = "posible"; }
   if (i < 0) return null;
   const h = list[i], storm = wx(h.c).k == "rayo";
-  return { i, p: h.p, sure: word == "probable", text: `${storm ? "Tormenta" : wx(h.c).k == "nieve" ? "Nieve" : wet(h) && h.c < 60 ? "Llovizna" : "Lluvia"} ${word}`, at: `desde las ${h.t.slice(11, 13)} h${h.t.slice(0, 10) != list[0].t.slice(0, 10) ? " de mañana" : ""}` };
+  return { i, p: h.p, sure: word == "probable", text: `${wx(h.c).k == "nieve" ? "Nieve" : storm ? "Tormenta" : kind(h)?.[0] || "Lluvia"} ${word}`, at: `desde las ${h.t.slice(11, 13)} h${h.t.slice(0, 10) != list[0].t.slice(0, 10) ? " de mañana" : ""}` };
 }
+// Nombre del tiempo de ahora: si llueve, con su grado según los milímetros de esta hora.
+const rainName = (w, h) => w.k == "lluvia" && w.t != "Lluvia helada" && h.c < 95 && h.mm >= .1 ? kind(h)[0] : w.t;
 function headline(h, raining) {
   const r = nextRain(h.slice(0, 24));
   return !r ? (raining ? "Más tarde, sin lluvia prevista." : "Sin lluvia prevista en las próximas 24 horas.") : r.i == 0 ? (raining ? "Sigue en las próximas horas." : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
@@ -43,7 +45,7 @@ function scene(c, k, seen, D, d0) {
   const hora = c.is_day ? (m - a) / (b - a) : ((m - b + 1440) % 1440) / (1440 - b + a);
   const cielo = ["lluvia", "nieve", "rayo", "niebla"].includes(k) ? k : code < 2 ? "sol" : "nube";
   const tipo = { "Nubes altas": "Cirrus", "Nubes medias": "Altocumulus", "Nubes bajas": "Stratocumulus" }[seen?.tipo?.nombre] || seen?.tipo?.nombre || (code == 3 ? "Stratocumulus" : "Cumulus");
-  const fuerza = mm >= 7.5 || [65, 67, 75, 82, 86, 99].includes(code) ? 2 : mm >= 1.3 || [55, 63, 73, 81, 96].includes(code) ? 1 : 0;
+  const fuerza = mm >= .1 ? grade(RAIN, mm) : { 55: 1, 61: 1, 80: 1, 95: 1, 63: 2, 73: 2, 81: 2, 96: 2, 65: 3, 67: 3, 75: 3, 82: 3, 86: 3, 99: 3 }[code] ?? 0;
   // Minutos desde el amanecer y desde el atardecer: el cielo cambia de color de 35 minutos antes a una hora después, y al revés.
   const rampa = (x, p, q) => Math.max(0, Math.min(1, (x - p) / (q - p))), luz = m < (a + b) / 2 ? rampa(m - a, -35, 45) : rampa(b - m, -35, 45);
   const d = m < (a + b) / 2 ? m - a : b - m, tibio = d < 5 ? rampa(d, -45, 0) : 1 - rampa(d, 15, 75);
@@ -65,7 +67,7 @@ function render() {
   if (!c.is_day && $("hero").className != "noche") $("hero").className += " oscuro";
   $("sky").innerHTML = icon(w.k, c.is_day);
   $("temp").textContent = n(c.temperature_2m) + "°"; $("sens").textContent = `Sensación ${n(c.apparent_temperature)}°`; ring();
-  $("say").textContent = w.t + ". " + headline(hours, ["lluvia", "nieve", "rayo"].includes(w.k));
+  $("say").textContent = rainName(w, hours[0]) + ". " + headline(hours, ["lluvia", "nieve", "rayo"].includes(w.k));
   $("meta").textContent = `Datos de las ${c.time.slice(11, 16)}.`;
   const dir = ["norte","noreste","este","sudeste","sur","sudoeste","oeste","noroeste"][Math.round(c.wind_direction_10m / 45) % 8];
   $("facts").innerHTML = [["Viento del " + dir, n(c.wind_speed_10m) + " km/h"], ["Ráfagas", n(c.wind_gusts_10m) + " km/h"], ["Humedad", n(c.relative_humidity_2m) + " %"], ["Presión", n(c.pressure_msl) + " hPa"], ["UV máximo de hoy", n(D.uv_index_max[d0])], ["Sale y se pone el sol", D.sunrise[d0].slice(11, 16) + " a " + D.sunset[d0].slice(11, 16)]].map(f => `<div><b>${f[1]}</b><span>${f[0]}</span></div>`).join("");
@@ -141,11 +143,16 @@ ${marks.map(j => `<circle cx="${x(j)}" cy="${y(v[j])}" r="5" fill="var(--temp)" 
 }
 // Lluvia por hora de las próximas 12: la altura es la cantidad y el color, el tipo; abajo va la probabilidad. Sin lluvia no se muestra.
 const mm = v => v.toLocaleString("es-AR", { maximumFractionDigits: 1 });
-// Tipo de lluvia de cada hora: [nombre, color]. Tormenta y temporal salen del código del tiempo, la cantidad y las ráfagas.
-const RAIN = [["Llovizna", "var(--r1)"], ["Lluvia", "var(--r2)"], ["Lluvia intensa", "var(--r3)"], ["Tormenta", "var(--r4)"], ["Temporal", "var(--r5)"]];
+// Grado de lluvia según los milímetros de cada hora: [desde, nombre, color]. Las tormentas tienen su propia escala.
+const RAIN = [[0, "Llovizna", "var(--r1)"], [.5, "Lluvia débil", "var(--r2)"], [2, "Lluvia moderada", "var(--r3)"], [5, "Lluvia fuerte", "var(--r4)"], [10, "Lluvia muy fuerte", "var(--r5)"]];
+const STORM = [[0, "Tormenta con poca lluvia", "var(--t1)"], [2, "Tormenta", "var(--t2)"], [10, "Tormenta con lluvia fuerte", "var(--t3)"]];
+const grade = (list, v) => list.findLastIndex(x => (v ?? 0) >= x[0]);
 function kind(h) {
-  const storm = h.c >= 95, wet = storm || h.mm >= .1;
-  return !wet ? null : RAIN[h.g >= 75 || storm && h.mm >= 15 ? 4 : storm ? 3 : h.mm >= 7.5 ? 2 : h.mm >= 1.3 ? 1 : 0];
+  const storm = h.c >= 95;
+  if (!storm && !(h.mm >= .1)) return null;
+  if (h.g >= 75 || storm && h.mm >= 15) return ["Temporal", "var(--t4)"];
+  const list = storm ? STORM : RAIN;
+  return list[grade(list, h.mm)].slice(1);
 }
 // Anillo de la portada: una vuelta son 12 horas. Afuera, una barra por hora: el color es la intensidad y el largo, los milímetros.
 // Adentro, la línea blanca de cada hora se llena según la probabilidad. En el borde, las horas, como en un reloj.
@@ -156,7 +163,7 @@ function ring() {
   const at = (r, deg) => { const a = (deg - 90) * Math.PI / 180; return [180 + r * Math.cos(a), 180 + r * Math.sin(a)].map(v => v.toFixed(1)); };
   const arc = (r, a, b) => `M${at(r, a)}A${r} ${r} 0 0 1 ${at(r, b)}`, R = 108;
   const bars = list.map((h, j) => {
-    const r = kind(h), out = R + (r ? 6 + 34 * Math.min(1, Math.sqrt(h.mm / 5)) : 8), a = j * 30 + 1.5, b = a + 27;
+    const r = kind(h), out = R + (r ? 6 + 34 * Math.min(1, Math.sqrt(h.mm / 15)) : 8), a = j * 30 + 1.5, b = a + 27;
     return `<path d="${arc(out, a, b)}L${at(R, b)}A${R} ${R} 0 0 0 ${at(R, a)}Z" ${r ? `fill="${r[1]}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"` : 'fill="#fff" opacity=".28"'}/><g fill="none" stroke="#fff" stroke-width="6"><path opacity=".25" d="${arc(99, a, b)}"/>${h.p > 0 ? `<path d="${arc(99, a, a + 27 * h.p / 100)}"/>` : ""}</g>`;
   }).join("");
   $("anillo").innerHTML = `<title>Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/><g text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${hh(j).slice(0, 2)}</text>`; }).join("")}</g>`;

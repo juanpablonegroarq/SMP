@@ -77,7 +77,7 @@
     const gris = dia ? [[205, 216, 227], [104, 122, 141]] : [[96, 114, 136], [32, 44, 60]], blanca0 = dia ? [[255, 255, 255], [150, 182, 212]] : [[128, 146, 172], [44, 60, 86]], blanca = [tinte(blanca0[0], .5), blanca0[1].map((v, i) => Math.round(v + ([140, 92, 128][i] - v) * .7 * tibio))], negra = dia ? [[128, 144, 162], [28, 38, 52]] : [[78, 92, 112], [14, 21, 32]];
     const T = (nombre, color, semilla, borde) => textura(nombre, ...color, semilla, borde), poco = n < 40 ? .8 : 1;
     if (cielo == "rayo") return [[T("manto", negra, 3), 0, 1, .7, .9], [T("torres", negra, 11), .42, .58, 1, 1], [T("torres", negra, 23), -.12, .4, 1.3, .8]];
-    if (cielo == "lluvia") return [[T("manto", gris, 3), 0, 1, .7, .75], [T("bancos", negra, 9, 1), .4, .6, 1, .6 + .15 * s.fuerza]];
+    if (cielo == "lluvia") return [[T("manto", gris, 3), 0, 1, .7, .75], [T("bancos", negra, 9, 1), .4, .6, 1, .6 + .08 * s.fuerza]];
     if (cielo == "nieve") return [[T("manto", gris, 3), 0, 1, .7, .9]];
     if (cielo == "niebla") return [[T("niebla", gris, 5), 0, 1, .5, .8], [T("niebla", gris, 17, 1), .4, .6, 1, 1]];
     if (n <= 10) return [];
@@ -108,8 +108,8 @@
     m.putImageData(im, 0, 0);
   }
   function sembrar() {
-    const rnd = azar(3), area = W * H / 330000, n = Math.round(area * ({ lluvia: [70, 170, 380][s.fuerza], rayo: [190, 280, 420][s.fuerza], nieve: [90, 150, 260][s.fuerza] }[s.cielo] || 0));
-    gotas = Array.from({ length: Math.min(n, 900) }, () => ({ x: rnd(), y: rnd(), z: .5 + rnd() * .5, f: rnd() * 6.28 }));
+    const rnd = azar(3), area = W * H / 330000, n = Math.round(area * ({ lluvia: [50, 115, 200, 310, 440], rayo: [120, 180, 260, 350, 450], nieve: [70, 110, 160, 220, 280] }[s.cielo]?.[s.fuerza] || 0));
+    gotas = Array.from({ length: Math.min(n, 1200) }, () => ({ x: rnd(), y: rnd(), z: .5 + rnd() * .5, f: rnd() * 6.28 }));
     estrellas = s.luz < .5 && ["sol", "nube"].includes(s.cielo) ? Array.from({ length: Math.round(90 * area * (1 - s.luz * 1.8) * (1 - Math.min(s.nubes, 90) / 100)) }, () => ({ x: rnd(), y: rnd(), r: .5 + rnd() * 1.1, f: rnd() * 6.28 })) : [];
   }
   const solX = () => W * (.88 - .76 * s.hora), solY = () => H - 70 - 30 * Math.sin(Math.PI * s.hora) + 25 * s.tibio;
@@ -179,11 +179,11 @@
     if (s.cielo == "nieve") {
       g.fillStyle = "#fff"; for (const o of gotas) { o.y = (o.y + (38 + 34 * o.z) * dt / H) % 1; o.x = (o.x + (rumbo * s.viento * .9 + 14 * Math.sin(t + o.f)) * dt / W + 1) % 1; g.globalAlpha = .35 + .5 * o.z; g.beginPath(); g.arc(o.x * W, o.y * H, 1 + 2.4 * o.z * o.z, 0, 7); g.fill(); }
     } else if (gotas.length) {
-      const v = [420, 640, 860][s.fuerza], inclina = Math.max(-.6, Math.min(.6, rumbo * s.viento / 70)), l = [9, 17, 27][s.fuerza];
-      g.strokeStyle = "#d6e9fb"; g.lineWidth = [.9, 1.2, 1.5][s.fuerza]; g.globalAlpha = [.4, .45, .5][s.fuerza]; g.beginPath();
+      const v = [360, 480, 620, 760, 900][s.fuerza], inclina = Math.max(-.6, Math.min(.6, rumbo * s.viento / 70)), l = [7, 11, 17, 23, 30][s.fuerza];
+      g.strokeStyle = "#d6e9fb"; g.lineWidth = [.8, 1, 1.2, 1.35, 1.6][s.fuerza]; g.globalAlpha = [.36, .4, .45, .48, .52][s.fuerza]; g.beginPath();
       for (const o of gotas) { o.y += v * o.z * dt / H; o.x += v * o.z * inclina * dt / W; if (o.y > 1) { o.y -= 1; } o.x = (o.x + 1) % 1; const x = o.x * (W + 40) - 20, y = o.y * (H + 40) - 20; g.moveTo(x, y); g.lineTo(x - inclina * l * o.z, y - l * o.z); }
       g.stroke();
-      if (s.fuerza == 2) { const c = g.createLinearGradient(0, H - 90, 0, H); c.addColorStop(0, "rgba(205,222,238,0)"); c.addColorStop(1, "rgba(205,222,238,.3)"); g.globalAlpha = 1; g.fillStyle = c; g.fillRect(0, H - 90, W, 90); }
+      if (s.fuerza > 2) { const c = g.createLinearGradient(0, H - 90, 0, H); c.addColorStop(0, "rgba(205,222,238,0)"); c.addColorStop(1, "rgba(205,222,238,.3)"); g.globalAlpha = 1; g.fillStyle = c; g.fillRect(0, H - 90, W, 90); }
     }
     g.globalAlpha = 1;
   }
@@ -210,7 +210,7 @@
     const [a, b, z] = c.map(v => `rgb(${v.map(Math.round)})`);
     hero.style.background = `linear-gradient(${a}, ${b} 76%, ${z})`;
   }
-  // estado: cielo (sol, nube, lluvia, nieve, niebla, rayo), tipo de nube, nubes (%), fuerza (0 a 2), viento (km/h), dir (grados), dia, hora (0 a 1, avance del día o de la noche),
+  // estado: cielo (sol, nube, lluvia, nieve, niebla, rayo), tipo de nube, nubes (%), fuerza (0 a 4), viento (km/h), dir (grados), dia, hora (0 a 1, avance del día o de la noche),
   // luz (0 noche, 1 pleno día), tibio (0 a 1, sol en el horizonte) y cubierto (nubes que tapan el sol).
   function mostrar(estado) {
     const nuevo = JSON.stringify(estado) != JSON.stringify(s); s = estado;
