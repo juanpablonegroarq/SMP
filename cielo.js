@@ -118,23 +118,25 @@
     if (opaco == 1 && s.nubes >= 80) return;
     const x = W * (.88 - .76 * s.hora), y = H - 70 - 45 * Math.sin(Math.PI * s.hora) + 25 * s.tibio;
     g.save(); g.globalAlpha = 1 - opaco * .6; g.translate(x, y);
+    // Se dibuja de adelante hacia atrás: primero el disco, después los rayos y el resplandor.
     if (s.dia) {
       const k = s.tibio, tono = `255,${Math.round(230 - 60 * k)},${Math.round(140 - 60 * k)}`, r = 34 + 8 * k;
-      let c = g.createRadialGradient(0, 0, 20, 0, 0, 230); c.addColorStop(0, `rgba(${tono},.75)`); c.addColorStop(.35, `rgba(${tono},.25)`); c.addColorStop(1, `rgba(${tono},0)`);
-      g.fillStyle = c; g.fillRect(-230, -230, 460, 460);
+      let c = g.createRadialGradient(-8, -8, 4, 0, 0, r); c.addColorStop(0, "#fffbe6"); c.addColorStop(1, `rgb(255,${Math.round(210 - 70 * k)},${Math.round(64 - 10 * k)})`); g.fillStyle = c; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
       g.save(); g.rotate(t * .05);
       if (!opaco) for (let i = 0; i < 18; i++) {
         const a = i * Math.PI / 9, l = (i % 2 ? 105 : 165) + 22 * Math.sin(t * .8 + i * 2.1), b = i % 2 ? .05 : .075;
-        c = g.createRadialGradient(0, 0, r, 0, 0, l); c.addColorStop(0, "rgba(255,240,180,.55)"); c.addColorStop(1, "rgba(255,240,180,0)"); g.fillStyle = c; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a - b) * l, Math.sin(a - b) * l); g.lineTo(Math.cos(a + b) * l, Math.sin(a + b) * l); g.fill();
+        c = g.createRadialGradient(0, 0, r, 0, 0, l); c.addColorStop(0, "rgba(255,240,180,.55)"); c.addColorStop(1, "rgba(255,240,180,0)"); g.fillStyle = c;
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a - b) * l, Math.sin(a - b) * l); g.lineTo(Math.cos(a + b) * l, Math.sin(a + b) * l); g.fill();
       }
       g.restore();
-      c = g.createRadialGradient(-8, -8, 4, 0, 0, r); c.addColorStop(0, "#fffbe6"); c.addColorStop(1, `rgb(255,${Math.round(210 - 70 * k)},${Math.round(64 - 10 * k)})`); g.fillStyle = c; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+      c = g.createRadialGradient(0, 0, 20, 0, 0, 230); c.addColorStop(0, `rgba(${tono},.75)`); c.addColorStop(.35, `rgba(${tono},.25)`); c.addColorStop(1, `rgba(${tono},0)`);
+      g.fillStyle = c; g.fillRect(-230, -230, 460, 460);
     } else {
       // Fase de la luna, vista desde el hemisferio sur: al crecer se ilumina del lado izquierdo.
-      const f = ((Date.now() / 864e5 - 10962.76) / 29.530588 % 1 + 1) % 1, k = Math.cos(f * 2 * Math.PI), r = 26, lado = f < .5 ? -1 : 1;
-      const c = g.createRadialGradient(0, 0, r, 0, 0, 120); c.addColorStop(0, "rgba(200,220,255,.28)"); c.addColorStop(1, "rgba(200,220,255,0)"); g.fillStyle = c; g.fillRect(-120, -120, 240, 240);
+      const f = ((Date.now() / 864e5 - 10962.76) / 29.530588 % 1 + 1) % 1, k = Math.cos(f * 2 * Math.PI), r = 26;
+      g.save(); g.scale(f < .5 ? -1 : 1, 1); g.fillStyle = "#f3f0dc"; g.beginPath(); g.arc(0, 0, r, -Math.PI / 2, Math.PI / 2); g.ellipse(0, 0, Math.abs(k) * r, r, 0, Math.PI / 2, -Math.PI / 2, k > 0); g.fill(); g.restore();
       g.fillStyle = "rgba(180,200,230,.16)"; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
-      g.scale(lado, 1); g.fillStyle = "#f3f0dc"; g.beginPath(); g.arc(0, 0, r, -Math.PI / 2, Math.PI / 2); g.ellipse(0, 0, Math.abs(k) * r, r, 0, Math.PI / 2, -Math.PI / 2, k > 0); g.fill();
+      const c = g.createRadialGradient(0, 0, r, 0, 0, 120); c.addColorStop(0, "rgba(200,220,255,.28)"); c.addColorStop(1, "rgba(200,220,255,0)"); g.fillStyle = c; g.fillRect(-120, -120, 240, 240);
     }
     g.restore();
   }
