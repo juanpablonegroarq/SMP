@@ -12,7 +12,7 @@ const Rio = (() => {
   const peaks = p => p.filter((x, i) => { const w = p.slice(Math.max(0, i - 3), i + 4).map(q => q[1]); return i > 0 && i < p.length - 1 && (x[1] == Math.max(...w) || x[1] == Math.min(...w)) && Math.max(...w) - Math.min(...w) > .05; }).filter((x, i, a) => !i || ms(x[0]) - ms(a[i - 1][0]) > 2 * 36e5);
   // Río que corresponde a la localidad: el de la Plata cerca de Buenos Aires o el de una escala a menos de 30 km.
   function choose() {
-    river = Math.hypot(place.lat + 34.6, place.lon + 58.4) <= 1 ? "" : data?.escalas.find(e => e.rio && near(e, place) < .27)?.rio;
+    river = Math.hypot(place.lat + 34.6, place.lon + 58.4) <= .8 ? "" : data?.escalas.find(e => e.rio && near(e, place) < .27)?.rio;
     $("rio").hidden = river == null; $("rio-pla").hidden = $("viento").hidden = !!river; $("rio-par").hidden = !river;
   }
   function render() {
