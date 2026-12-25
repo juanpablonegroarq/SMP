@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Baja los datos del SMN, del INA y del satélite GOES-19 y los deja en datos/smn.json, datos/rio.json, datos/satelite.json y datos/rayos.json.
+"""Baja los datos del SMN, del INA y del satélite GOES-19 y los deja en datos/smn.json, datos/rio.json, datos/satelite.json, datos/rayos.json y datos/alertas.json.
 
 Hace falta porque esos servicios no están pensados para que un navegador los lea desde otra página.
 Si una fuente falla, se conserva su archivo anterior.
 """
 import datetime as dt
+import html
 import io
 import json
 import math
@@ -22,6 +23,7 @@ DATOS = pathlib.Path(__file__).resolve().parent.parent / "datos"
 AR = dt.timezone(dt.timedelta(hours=-3))
 SMN = "https://ssl.smn.gob.ar/dpd/zipopendata.php?dato="
 GOES = "https://noaa-goes19.s3.amazonaws.com/"
+ALERTAS = "https://ssl.smn.gob.ar/CAP/AR.php"
 INA = "https://alerta.ina.gob.ar/pub/datos/"
 MESES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
 
@@ -327,6 +329,63 @@ def rayos():
     return {"hora": fin.astimezone(AR).strftime("%Y-%m-%dT%H:%M"), "rayos": [[*k, n] for k, n in sorted(celdas.items())]}
 
 
+def dentro(lat, lon, poligono):
+    """Si el punto está dentro del polígono, una lista de (lat, lon)."""
+    adentro, (la0, lo0) = False, poligono[-1]
+    for la, lo in poligono:
+        if (lo > lon) != (lo0 > lon) and lat < (la0 - la) * (lon - lo) / (lo0 - lo) + la:
+            adentro = not adentro
+        la0, lo0 = la, lo
+    return adentro
+
+
+def alertas():
+    """Alertas y avisos vigentes del SMN (formato CAP), con las localidades que quedan dentro de cada zona."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    # El SMN devuelve a veces el listado en RSS y a veces como página: en los dos casos están los mismos enlaces.
+    listado = bajar(ALERTAS).decode("utf-8", "replace").strip()
+    if "SMN" not in listado[:1500] or not listado.endswith(("</rss>", "</html>")):
+        raise RuntimeError("el listado de alertas no llegó completo")
+    # Las de temperaturas extremas figuran en forms.smn.gob.ar, pero están también en el servidor principal.
+    enlaces = dict.fromkeys("https://ssl.smn.gob.ar" + u for u in re.findall(r"https?://[\w.]+(/feeds/CAP/[\w/.-]+\.xml)", listado))
+    # El listado conserva emisiones anteriores de las alertas por zona: vale solo la última.
+    emision = lambda u: (m := re.search(r"/CAP_(\d{14})_", u)) and dt.datetime.strptime(m[1], "%Y%m%d%H%M%S")  # noqa: E731
+    ultima = max((e for u in enlaces if (e := emision(u))), default=None)
+    enlaces = [u for u in enlaces if not (e := emision(u)) or ultima - e < dt.timedelta(minutes=5)]
+
+    def leer(url):
+        x = re.sub(r"(</?)cap:", r"\1", bajar(url).decode("utf-8", "replace"))
+        if "alert>" not in x:
+            raise RuntimeError("una alerta no llegó completa")
+        campo = lambda k: html.unescape(m[1].strip()) if (m := re.search(f"<{k}>(.*?)</{k}>", x, re.S)) else ""  # noqa: E731
+        # Las horas dicen -03:00, pero son UTC. Las franjas del SMN terminan a las 0, 6, 12 o 18 de acá: con eso se nota si algún día lo corrigen.
+        zona = AR if emision(url) and (dt.datetime.fromisoformat(campo("expires")[:19]) + dt.timedelta(minutes=1)).hour % 6 == 0 else dt.timezone.utc
+        hora = lambda k: dt.datetime.fromisoformat(campo(k)[:19]).replace(tzinfo=zona).astimezone(AR)  # noqa: E731
+        nivel = {"Moderate": 1, "Severe": 2, "Extreme": 3}.get(campo("severity"))
+        if not nivel or campo("status") != "Actual" or campo("msgType") == "Cancel" or hora("expires") < dt.datetime.now(AR):
+            return None
+        zonas = [[tuple(map(float, p.split(","))) for p in z.split()] for z in re.findall(r"<polygon>(.*?)</polygon>", x, re.S)]
+        ids = [i for i, la, lo in lugares() if any(len(z) > 2 and dentro(la, lo, z) for z in zonas)]
+        if not ids:
+            return None
+        titulo, texto = campo("headline"), campo("description")
+        tipo = next((t for t, patron in (("tormenta", "torment"), ("zonda", "zonda"), ("viento", "viento"), ("nieve", "nev"), ("lluvia", "lluvia"), ("calor", "calor"), ("frio", "fr[ií]o")) if re.search(patron, titulo + " " + campo("event"), re.I)), "otro")
+        corto = "avisocortoplazo" in url
+        desde = hora("onset") if campo("onset") else hora("sent")
+        return {"tipo": tipo, "nivel": nivel, "corto": corto, "titulo": titulo.capitalize(), "desde": desde.isoformat(timespec="minutes"), "hasta": (hora("expires") + dt.timedelta(seconds=30)).isoformat(timespec="minutes"),
+                "texto": texto.capitalize() if texto.isupper() else "" if texto.strip("- ") == "" else texto, "consejos": "" if campo("instruction").strip("- ") == "" else campo("instruction"), "ids": ids}
+
+    with ThreadPoolExecutor(6) as grupo:
+        lista = [a for a in grupo.map(leer, enlaces) if a]
+    unidas = {}
+    for a in lista:
+        ids = a.pop("ids")
+        unidas.setdefault(json.dumps(a), {**a, "ids": set()})["ids"].update(ids)
+    lista = [{**a, "ids": sorted(a["ids"])} for a in unidas.values()]
+    return {"alertas": sorted(lista, key=lambda a: (a["desde"], -a["nivel"]))}
+
+
 def camaras():
     """Cámaras activas de Windy cerca de las localidades. La clave va en la variable WINDY_KEY, nunca en el código."""
     archivo, clave = DATOS / "camaras.json", os.environ.get("WINDY_KEY", "").strip()
@@ -356,7 +415,7 @@ def camaras():
 def main():
     DATOS.mkdir(exist_ok=True)
     mal = 0
-    for nombre, f in (("smn", smn), ("rio", rio), ("satelite", satelite), ("rayos", rayos), ("camaras", camaras)):
+    for nombre, f in (("smn", smn), ("rio", rio), ("satelite", satelite), ("rayos", rayos), ("alertas", alertas), ("camaras", camaras)):
         try:
             datos = {"actualizado": dt.datetime.now(AR).isoformat(timespec="minutes"), **f()}
             (DATOS / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -364,7 +423,7 @@ def main():
         except Exception as e:  # noqa: BLE001
             mal += 1
             print(f"Falló {nombre}; queda el archivo anterior. {e}")
-    sys.exit(mal == 5)
+    sys.exit(mal == 6)
 
 
 if __name__ == "__main__":

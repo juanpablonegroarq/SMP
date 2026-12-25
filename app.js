@@ -211,11 +211,12 @@ async function load() {
     const [d, others] = await Promise.all([api({ ...at, current: "temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m", hourly: "temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset" }), api({ ...at, hourly: "precipitation", models: Ajuste.MODELOS }).catch(e => console.error(e))]);
     if (me != req) return;
     d.daily = Object.fromEntries(Object.entries(d.daily).map(([k, a]) => [k, a.slice(0, 7)]));
-    data = Ajuste.firme(d, others); store.set(key, d); $("note").textContent = ""; render();
+    data = Ajuste.firme(d, others); store.set(key, d); $("note").textContent = ""; render(); Alarmas.pronostico(data, others);
   } catch (e) {
     if (me != req) return;
     console.error(e); data = store.get(key);
     const ok = data && render();
+    if (ok) Alarmas.pronostico(data);
     $("note").innerHTML = `<div class="in">${ok ? `Sin conexión con el servicio. Se muestra lo último guardado, del ${data.current.time.slice(8, 10)}/${data.current.time.slice(5, 7)} a las ${data.current.time.slice(11, 16)}.` : "No se pudo obtener el tiempo. Revisá la conexión; la app reintenta sola."}</div>`;
     if (!ok) { data = null; $("temp").textContent = "–°"; $("sens").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Sin datos por ahora."; $("aviso").textContent = ""; }
   }
@@ -251,7 +252,7 @@ function go(first) {
   $("oficial").href = br ? "https://portal.inmet.gov.br/" : "https://www.smn.gob.ar/alertas";
   $("oficial").textContent = br ? "Instituto Nacional de Meteorología de Brasil (INMET)" : "Servicio Meteorológico Nacional";
   $("links").innerHTML = [["Ventusky", `https://www.ventusky.com/?p=${cur.lat};${cur.lon};9&l=radar`], ["Windguru", "https://www.windguru.cz/"], ["AccuWeather", "https://www.accuweather.com/"], ...(br ? [] : [["Radar del SMN", "https://www.smn.gob.ar/radar"]])].map(l => `<a href="${l[1]}">${l[0]}</a>`).join("");
-  drawZones(now); load(); loadInmet(); Rio.go(cur); Mareas.go(cur); Rayos.go(cur); Luna.go(cur); Camaras.go(cur); ventusky(); if (!first) scrollTo(0, 0);
+  drawZones(now); load(); loadInmet(); Rio.go(cur); Mareas.go(cur); Rayos.go(cur); Alarmas.go(cur); Luna.go(cur); Camaras.go(cur); ventusky(); if (!first) scrollTo(0, 0);
 }
 // Ubicación del celular. Se redondea a 0,01 grados (cerca de 1 km) antes de usarla y se guarda solo en el equipo.
 function setHere({ lat, lon }) {
@@ -282,7 +283,7 @@ async function loadSmn() {
 }
 // Nubes que ve el satélite GOES-19 sobre cada localidad.
 async function loadSat() {
-  const rays = Rayos.refresh();
+  const rays = Promise.all([Rayos.refresh(), Alarmas.refresh()]);
   try { const r = await fetch("datos/satelite.json", { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); sat = await r.json(); } catch (e) { console.error(e); }
   await rays;
   if (data) render();
