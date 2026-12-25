@@ -22,6 +22,7 @@ DATOS = pathlib.Path(__file__).resolve().parent.parent / "datos"
 AR = dt.timezone(dt.timedelta(hours=-3))
 SMN = "https://ssl.smn.gob.ar/dpd/zipopendata.php?dato="
 GOES = "https://noaa-goes19.s3.amazonaws.com/"
+PREVIOS = "https://previous-runs-api.open-meteo.com/v1/forecast?"
 INA = "https://alerta.ina.gob.ar/pub/datos/"
 MESES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
 
@@ -353,10 +354,70 @@ def camaras():
     return {"camaras": list(encontradas.values())}
 
 
+# Estaciones con mediciones horarias: nombre en datohorario, latitud y longitud
+HORARIAS = [
+    ("BUENOS AIRES OBSERVATORIO", -34.59, -58.48), ("AEROPARQUE AERO", -34.56, -58.42), ("SAN FERNANDO AERO", -34.45, -58.59),
+    ("CAMPO DE MAYO AERO", -34.53, -58.67), ("EL PALOMAR AERO", -34.6, -58.6), ("MARIANO MORENO AERO", -34.56, -58.79),
+    ("MERLO AERO", -34.68, -58.73), ("MORON AERO", -34.67, -58.64), ("EZEIZA AERO", -34.82, -58.54), ("LA PLATA AERO", -34.97, -57.9),
+    ("LAS FLORES", -36.03, -59.1), ("MAR DEL PLATA AERO", -37.93, -57.58), ("SAUCE VIEJO AERO", -31.7, -60.81),
+]
+
+
+def correccion(dias=30):
+    """Error medio del pronóstico de temperatura hecho un día antes, por estación y hora del día, en los últimos 30 días. Se calcula una vez por día."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    ahora = dt.datetime.now(AR)
+    try:
+        previo = json.loads((DATOS / "correccion.json").read_text(encoding="utf-8"))
+        if ahora - dt.datetime.fromisoformat(previo["actualizado"]) < dt.timedelta(hours=20):
+            return previo
+    except (OSError, ValueError, KeyError):
+        pass
+    fechas = [ahora.date() - dt.timedelta(days=k) for k in range(dias, 0, -1)]
+
+    def leer(d):
+        try:
+            return bajar(f"https://ssl.smn.gob.ar/dpd/descarga_opendata.php?file=observaciones/datohorario{d:%Y%m%d}.txt").decode("latin-1")
+        except RuntimeError:
+            return ""
+
+    medido = {}
+    with ThreadPoolExecutor(4) as grupo:
+        for texto in grupo.map(leer, fechas):
+            for linea in texto.splitlines():
+                m, t = re.match(r"(\d\d)(\d\d)(\d{4})\s+(\d+)\s", linea), numero(linea[14:20].strip())
+                if m and t is not None and -40 < t < 55:
+                    medido[linea[45:].strip(), f"{m[3]}-{m[2]}-{m[1]}T{int(m[4]):02d}:00"] = t
+    if len(medido) < 5000:
+        raise RuntimeError("faltan mediciones horarias del SMN")
+    q = {"latitude": ",".join(str(x[1]) for x in HORARIAS), "longitude": ",".join(str(x[2]) for x in HORARIAS), "timezone": "America/Argentina/Buenos_Aires",
+         "start_date": fechas[0], "end_date": fechas[-1], "hourly": "temperature_2m_previous_day1", "models": "ecmwf_ifs,icon_global"}
+    salida = []
+    for (nombre, lat, lon), r in zip(HORARIAS, json.loads(bajar(PREVIOS + urllib.parse.urlencode(q, safe=",")))):
+        h, errores = r["hourly"], {"ecmwf": [[] for _ in range(24)], "mezcla": [[] for _ in range(24)]}
+        for t, a, b in zip(h["time"], h["temperature_2m_previous_day1_ecmwf_ifs"], h["temperature_2m_previous_day1_icon_global"]):
+            real = medido.get((nombre, t))
+            if real is None or a is None:
+                continue
+            for x in (-1, 0, 1):
+                k = (int(t[11:13]) + x) % 24
+                errores["ecmwf"][k].append(a - real)
+                if b is not None:
+                    errores["mezcla"][k].append((a + b) / 2 - real)
+        # Con pocas mediciones se corrige menos.
+        media = {s: [round(sum(e) / (len(e) + 6), 2) if len(e) >= 15 else 0 for e in l] for s, l in errores.items()}
+        if any(media["mezcla"]):
+            salida.append({"nombre": nombre, "lat": lat, "lon": lon, **media})
+    if not salida:
+        raise RuntimeError("no se pudo comparar ninguna estación")
+    return {"estaciones": salida}
+
+
 def main():
     DATOS.mkdir(exist_ok=True)
     mal = 0
-    for nombre, f in (("smn", smn), ("rio", rio), ("satelite", satelite), ("rayos", rayos), ("camaras", camaras)):
+    for nombre, f in (("smn", smn), ("rio", rio), ("satelite", satelite), ("rayos", rayos), ("camaras", camaras), ("correccion", correccion)):
         try:
             datos = {"actualizado": dt.datetime.now(AR).isoformat(timespec="minutes"), **f()}
             (DATOS / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -364,7 +425,7 @@ def main():
         except Exception as e:  # noqa: BLE001
             mal += 1
             print(f"Falló {nombre}; queda el archivo anterior. {e}")
-    sys.exit(mal == 5)
+    sys.exit(mal == 6)
 
 
 if __name__ == "__main__":

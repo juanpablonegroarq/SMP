@@ -1,0 +1,13 @@
+name: Prueba de corrección
+on: { push: { branches: [claude/prueba-correccion] } }
+permissions: { contents: read }
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cd scripts && python3 -c "
+          import json, datetime as dt, recolectar as r
+          x = r.correccion(); x['actualizado'] = dt.datetime.now(r.AR).isoformat(timespec='minutes')
+          print('JSON' + json.dumps(x, separators=(',', ':')))"
