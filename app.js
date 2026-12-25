@@ -36,6 +36,18 @@ function headline(h, raining) {
   const r = nextRain(h.slice(0, 24));
   return !r ? (raining ? "Más tarde, sin lluvia prevista." : "Sin lluvia prevista en las próximas 24 horas.") : r.i == 0 ? (raining ? "Sigue en las próximas horas." : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
 }
+// Cielo animado de la portada, con el tiempo de ahora.
+function scene(c, k, seen, D, d0) {
+  const code = Ajuste.ahora(c.weather_code, seen), mm = hours[0].mm ?? 0, min = t => +t.slice(11, 13) * 60 + +t.slice(14, 16), a = min(D.sunrise[d0]), b = min(D.sunset[d0]), m = min(c.time);
+  const hora = c.is_day ? (m - a) / (b - a) : ((m - b + 1440) % 1440) / (1440 - b + a);
+  const cielo = ["lluvia", "nieve", "rayo", "niebla"].includes(k) ? k : code < 2 ? "sol" : "nube";
+  const tipo = { "Nubes altas": "Cirrus", "Nubes medias": "Altocumulus", "Nubes bajas": "Stratocumulus" }[seen?.tipo?.nombre] || seen?.tipo?.nombre || (code == 3 ? "Stratocumulus" : "Cumulus");
+  const fuerza = mm >= 7.5 || [65, 67, 75, 82, 86, 99].includes(code) ? 2 : mm >= 1.3 || [55, 63, 73, 81, 96].includes(code) ? 1 : 0;
+  // Minutos desde el amanecer y desde el atardecer: el cielo cambia de color de 35 minutos antes a una hora después, y al revés.
+  const rampa = (x, p, q) => Math.max(0, Math.min(1, (x - p) / (q - p))), luz = m < (a + b) / 2 ? rampa(m - a, -35, 45) : rampa(b - m, -35, 45);
+  const d = m < (a + b) / 2 ? m - a : b - m, tibio = d < 5 ? rampa(d, -45, 0) : 1 - rampa(d, 15, 75);
+  Cielo.mostrar({ luz, tibio, cubierto: k == "nube", cielo, tipo, nubes: seen?.nubes ?? [0, 25, 55, 100][code] ?? 100, fuerza, viento: c.wind_speed_10m ?? 0, dir: c.wind_direction_10m ?? 90, dia: !!c.is_day, hora: Math.max(0, Math.min(1, hora)) });
+}
 function render() {
   const c = data.current, H = data.hourly, D = data.daily, seen = Ajuste.visto(sat, cur.id, c.is_day), w = wx(Ajuste.ahora(c.weather_code, seen));
   // Al abrir sin conexión, las horas ya pasadas no se muestran.
@@ -49,6 +61,7 @@ function render() {
   const d0 = D.time.indexOf(nowKey.slice(0, 10));
   if (!hours.length || d0 < 0) return false;
   $("hero").className = { lluvia: "agua", nieve: "gris", rayo: "agua", nube: "gris", niebla: "gris" }[w.k] || (c.is_day ? "" : "noche");
+  if (!c.is_day && $("hero").className != "noche") $("hero").className += " oscuro";
   $("sky").innerHTML = icon(w.k, c.is_day);
   $("temp").textContent = n(c.temperature_2m) + "°"; $("sens").textContent = `Sensación ${n(c.apparent_temperature)}°`; ring();
   $("say").textContent = w.t + ". " + headline(hours, ["lluvia", "nieve", "rayo"].includes(w.k));
@@ -57,7 +70,7 @@ function render() {
   $("facts").innerHTML = [["Viento del " + dir, n(c.wind_speed_10m) + " km/h"], ["Ráfagas", n(c.wind_gusts_10m) + " km/h"], ["Humedad", n(c.relative_humidity_2m) + " %"], ["Presión", n(c.pressure_msl) + " hPa"], ["UV máximo de hoy", n(D.uv_index_max[d0])], ["Sale y se pone el sol", D.sunrise[d0].slice(11, 16) + " a " + D.sunset[d0].slice(11, 16)]].map(f => `<div><b>${f[1]}</b><span>${f[0]}</span></div>`).join("");
   days = D.time.map((t, j) => ({ t, j, lo: D.temperature_2m_min[j], hi: D.temperature_2m_max[j] })).slice(d0).filter(d => d.lo != null && d.hi != null);
   wind(); showView(); showSmn();
-  $("main").hidden = false; draw(); drawRain(); return true;
+  $("main").hidden = false; draw(); drawRain(); scene(c, w.k, seen, D, d0); return true;
 }
 const dayName = (d, k) => k == 0 ? "Hoy" : k == 1 ? "Mañana" : new Date(d.t + "T12:00").toLocaleDateString("es-AR", { weekday: "short", day: "numeric" });
 const km = e => Math.hypot(e.lat - cur.lat, (e.lon - cur.lon) * Math.cos(cur.lat * Math.PI / 180)) * 111;

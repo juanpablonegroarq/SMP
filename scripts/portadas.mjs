@@ -15,7 +15,7 @@ const CSS = `body>*:not(#hero),#loc,#sbox{display:none!important}
 #now{display:block;margin:0;text-align:left}#now>div:last-child{position:absolute;z-index:2;left:70px;top:230px;width:560px}
 #place{font-size:58px;font-weight:800;line-height:1.05}#place::before{content:"Pronóstico para";display:block;font-size:38px;font-weight:600;margin-bottom:6px}
 #say{font-size:32px;margin-top:20px}#meta{font-size:22px;margin-top:8px}
-#disc{position:absolute;z-index:2;right:44px;top:22px;width:530px}#scene{opacity:.75}`;
+#disc{position:absolute;z-index:2;right:44px;top:22px;width:530px}`;
 
 let batch;
 const SAVED = "datos/pronostico.json";

@@ -17,7 +17,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system
 .in{max-width:1080px;margin:auto;padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right))}
 h1,h2,p{margin:0}h2{font-size:24px;line-height:1.1;font-weight:800;margin-bottom:18px}
 #hero{position:relative;color:#fff;background:linear-gradient(var(--a),var(--b));overflow:hidden;--a:#0f62ab;--b:#2f86c9}
-#hero.gris{--a:#40566b;--b:#5f7488}#hero.agua{--a:#26394c;--b:#4a6277}#hero.noche{--a:#071426;--b:#1c3c63}
+#hero.gris{--a:#40566b;--b:#5f7488}#hero.agua{--a:#26394c;--b:#4a6277}#hero.noche{--a:#071426;--b:#1c3c63}#hero.oscuro{--a:#0d1722;--b:#2b3c4e}
 #hero .in{position:relative;z-index:1;padding-top:max(16px,env(safe-area-inset-top));padding-bottom:190px}
 .top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.top h1{margin-right:auto}.top img{display:block}
 select,button{font:600 16px Archivo,system-ui,sans-serif;min-height:44px;border-radius:22px;border:0;padding:0 18px;background:#fff;color:#10253a;cursor:pointer;color-scheme:light}
@@ -29,7 +29,7 @@ select,button{font:600 16px Archivo,system-ui,sans-serif;min-height:44px;border-
 #place{font-size:22px;font-weight:600}
 #temp{font-size:21cqi;font-weight:800;line-height:1;letter-spacing:-.04em}
 #say{font-size:clamp(22px,4vw,32px);font-weight:600;line-height:1.2;max-width:22em}#meta{margin-top:8px}
-#scene{position:absolute;inset:auto 0 0;width:100%;height:190px}
+#scene{position:absolute;inset:0;width:100%;height:100%}
 #note{background:#ffc928;color:#10253a;font-weight:600}#note .in{padding-block:10px}#note:empty,[hidden]{display:none!important}
 #hero:has(#smenu:not([hidden])){overflow:visible;z-index:2}#sbox{position:relative}#smenu{position:absolute;right:0;top:52px;z-index:3;width:210px;padding:8px;border-radius:18px;background:#fff;box-shadow:0 8px 28px #0006;display:grid}#smenu>*{display:block;min-height:44px;line-height:44px;padding:0 14px;border-radius:12px;font-weight:600;color:#10253a;background:none;text-align:left;text-decoration:none}#smenu>*:hover{background:#e3f1fc}#s-wa::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:#25d366;margin-right:10px}
 section{padding-block:38px}.band{background:var(--band)}
@@ -55,11 +55,7 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 <div class="in"><div class="top"><h1><img src="logo.svg" alt="SMP" width="64" height="64"></h1><select id="loc" aria-label="Localidad"></select><div id="sbox"><button id="share" type="button" aria-expanded="false" aria-controls="smenu">Compartir</button><div id="smenu" hidden><a id="s-wa" target="_blank" rel="noopener">WhatsApp</a><button id="s-copy" type="button">Copiar enlace</button><button id="s-more" type="button">Más opciones</button></div></div></div>
 <div id="now" aria-live="polite"><div id="disc"><svg id="anillo" viewBox="0 0 360 360" role="img"></svg><div><svg id="sky" viewBox="0 0 64 64" aria-hidden="true"></svg><p id="temp">–°</p><p id="sens"></p><p id="total"></p></div></div>
 <div><p id="place"></p><p id="say">Buscando el tiempo…</p><p id="meta"></p></div></div></div>
-<svg id="scene" viewBox="0 0 1200 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-<path fill="#fff" opacity=".13" d="M0 150V96h50V74h44v40h36V60h52v46h40V84h60v30h44V52h38v54h52V80h46v30h230V70h50v36h40V48h46v60h50V78h60v34h44V58h48v50h52V86h60v28h58v76H0z"/>
-<path fill="#081a2c" opacity=".55" d="M0 160v-30h70v-22h50v30h60V92h42v40h70v-20h56v26h200v-26h60v20h54V88h46v46h70v-24h58v30h80V98h44v38h80v-22h60v26h102v50H0z"/>
-<path fill="#fff" d="M590 158l4-122 6-14 6 14 4 122z"/><path fill="#10253a" opacity=".25" d="M600 22l6 14 4 122h-10z"/>
-<path fill="#081a2c" opacity=".8" d="M0 158h1200v32H0z"/><path stroke="#fff" opacity=".3" stroke-width="2" d="M80 172h160M330 180h110M560 172h200M850 181h90M1000 171h130"/></svg></header>
+<canvas id="scene" aria-hidden="true"></canvas></header>
 <div id="note" role="status"></div><div id="aviso" role="status" class=""></div>
 <main id="main" hidden>
 <section class="band"><div class="in"><div id="facts"></div><p id="medido"></p><p id="nubes"></p></div></section>
@@ -84,6 +80,6 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 <footer><div class="in"><p>Para alertas oficiales, consultá el <a id="oficial" href="https://www.smn.gob.ar/alertas">Servicio Meteorológico Nacional</a>.</p><p>Datos: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), satélite <a href="https://registry.opendata.aws/noaa-goes/">GOES-19 de la NOAA</a>, <a href="https://www.smn.gob.ar/descarga-de-datos">SMN</a>, <a href="https://portal.inmet.gov.br/">INMET</a>, <a href="https://www.ina.gob.ar/alerta/index.php">INA</a>, <a href="https://www.ventusky.com/">Ventusky</a>.</p>
 <p><a href="resumen.html">Resumen del día en CABA, para copiar en WhatsApp</a></p>
 <p>Comparar con otros pronósticos:</p><div class="links" id="links"></div></div></footer>
-<script src="localidades.js"></script><script src="ajuste.js"></script>
+<script src="localidades.js"></script><script src="ajuste.js"></script><script src="cielo.js"></script>
 <script src="rio.js"></script><script src="mareas.js"></script><script src="camaras.js"></script>
 <script src="app.js"></script></body></html>
