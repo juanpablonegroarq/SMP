@@ -145,10 +145,9 @@
       if (!opaco) for (const [giro, a] of [[t * .012, .75 + .25 * Math.sin(t * .5)], [2 - t * .009, .75 - .25 * Math.sin(t * .5)]]) { g.save(); g.rotate(giro); g.globalAlpha = a; g.drawImage(rayos, -320, -320); g.restore(); }
       g.globalAlpha = 1 - opaco * .5; g.drawImage(halo, -320, -320);
     } else {
-      // Fase de la luna, vista desde el hemisferio sur: al crecer se ilumina del lado izquierdo.
-      const f = ((Date.now() / 864e5 - 10962.76) / 29.530588 % 1 + 1) % 1, k = Math.cos(f * 2 * Math.PI), r = 26;
-      g.save(); g.scale(f < .5 ? -1 : 1, 1); g.fillStyle = "#f3f0dc"; g.beginPath(); g.arc(0, 0, r, -Math.PI / 2, Math.PI / 2); g.ellipse(0, 0, Math.abs(k) * r, r, 0, Math.PI / 2, -Math.PI / 2, k > 0); g.fill(); g.restore();
-      g.fillStyle = "rgba(180,200,230,.16)"; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+      // La luna con su fase de hoy, vista desde el hemisferio sur.
+      const f = ((Date.now() / 864e5 - 10962.76) / 29.530588 % 1 + 1) % 1, r = 30;
+      g.drawImage(Luna.disco(f * 360), -r, -r, 2 * r, 2 * r);
       const c = g.createRadialGradient(0, 0, r, 0, 0, 120); c.addColorStop(0, "rgba(200,220,255,.28)"); c.addColorStop(1, "rgba(200,220,255,0)"); g.fillStyle = c; g.fillRect(-120, -120, 240, 240);
     }
     g.restore();
