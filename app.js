@@ -159,7 +159,7 @@ function ring() {
     const r = kind(h), out = R + (r ? 6 + 34 * Math.min(1, Math.sqrt(h.mm / 5)) : 8), a = j * 30 + 1.5, b = a + 27;
     return `<path d="${arc(out, a, b)}L${at(R, b)}A${R} ${R} 0 0 0 ${at(R, a)}Z" ${r ? `fill="${r[1]}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"` : 'fill="#fff" opacity=".28"'}/><g fill="none" stroke="#fff" stroke-width="6"><path opacity=".25" d="${arc(99, a, b)}"/>${h.p > 0 ? `<path d="${arc(99, a, a + 27 * h.p / 100)}"/>` : ""}</g>`;
   }).join("");
-  $("anillo").innerHTML = `<title>Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/><g text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${j ? hh(j).slice(0, 2) : "Ahora"}</text>`; }).join("")}</g>`;
+  $("anillo").innerHTML = `<title>Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/><g text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${j ? hh(j).slice(0, 2) : hh(0)}</text>`; }).join("")}</g>`;
 }
 function drawRain() {
   const list = hours.slice(0, 12), box = $("lluvia-c"), ok = list.length == 12 && list.every(h => h.mm != null) && list.reduce((s, h) => s + h.mm, 0) >= .1;
@@ -309,6 +309,9 @@ const ro = new ResizeObserver(() => { draw(); drawRain(); }); ro.observe($("char
 const gps = navigator.geolocation && store.get("smp:gps"); if (gps) setHere(gps);
 showView(); go(true); if (cur == aqui) locate(true); loadZones(); loadSmn(); loadSat(); Camaras.refresh(); Rio.refresh(); tick = Date.now();
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
+// Al cambiar la hora, el anillo se corre sin esperar la próxima actualización.
+let shownHour = new Date().getHours();
+setInterval(() => { const h = new Date().getHours(); if (h != shownHour && data && !document.hidden) { shownHour = h; render(); } }, 15e3);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - tick > 10 * 60e3) refresh(); });
 addEventListener("online", refresh);
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(console.error);
