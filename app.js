@@ -159,8 +159,15 @@ function kind(h) {
   const list = storm ? STORM : RAIN;
   return list[grade(list, h.mm)].slice(1);
 }
+// Color de cada temperatura: de verde muy claro (5° o menos) a bordó (40° o más), con los tonos intermedios. El último valor es el color del número.
+const TEMPS = [[5, "#dcf8c6"], [12, "#4fbf4a"], [18, "#ffdc32"], [24, "#ff9628"], [30, "#e62d1e"], [35, "#a01014"], [40, "#5a0a20"]];
+function warm(v) {
+  const k = TEMPS.findIndex(t => v < t[0]), [a, b] = k < 0 ? [TEMPS.at(-1), TEMPS.at(-1)] : [TEMPS[Math.max(0, k - 1)], TEMPS[k]], q = a == b ? 0 : (v - a[0]) / (b[0] - a[0]);
+  const c = [1, 3, 5].map(i => { const x = parseInt(a[1].slice(i, i + 2), 16), y = parseInt(b[1].slice(i, i + 2), 16); return Math.round(x + (y - x) * q); });
+  return [`rgb(${c})`, v < 27 ? "#10253a" : "#fff"];
+}
 // Anillo de la portada: una vuelta son 12 horas. Afuera, una barra por hora: el color es la intensidad y el largo, los milímetros.
-// Adentro, la línea blanca de cada hora se llena según la probabilidad. En el borde, las horas, como en un reloj.
+// Adentro, la línea blanca de cada hora se llena según la probabilidad. Después, las horas, como en un reloj, y en el borde, la temperatura de cada una.
 function ring() {
   const list = hours.slice(0, 12), ok = list.length == 12 && list.every(h => h.mm != null), hh = j => list[j].t.slice(11, 13) + " h", wet = ok && list.some(kind);
   $("total").textContent = wet ? `${mm(list.reduce((s, h) => s + h.mm, 0))} mm en 12 h` : "";
@@ -171,7 +178,12 @@ function ring() {
     const r = kind(h), out = R + (r ? 6 + 34 * Math.min(1, Math.sqrt(h.mm / 15)) : 8), a = j * 30 + 1.5, b = a + 27;
     return `<path d="${arc(out, a, b)}L${at(R, b)}A${R} ${R} 0 0 0 ${at(R, a)}Z" ${r ? `fill="${r[1]}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"` : 'fill="#fff" opacity=".28"'}/><g fill="none" stroke="#fff" stroke-width="6"><path opacity=".25" d="${arc(99, a, b)}"/>${h.p > 0 ? `<path d="${arc(99, a, a + 27 * h.p / 100)}"/>` : ""}</g>`;
   }).join("");
-  $("anillo").innerHTML = `<title>Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/><g text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${hh(j).slice(0, 2)}</text>`; }).join("")}</g>`;
+  const heat = list.map((h, j) => {
+    if (h.v == null) return "";
+    const [fill, ink] = warm(h.v), [x, y] = at(192, j * 30);
+    return `<path fill="none" stroke="${fill}" stroke-width="24" d="${arc(192, j * 30 - 14.4, j * 30 + 14.4)}"/><text class="t" fill="${ink}" text-anchor="middle" x="${x}" y="${y}" dy=".36em">${n(h.v)}°</text>`;
+  }).join("");
+  $("anillo").innerHTML = `<title>Temperatura de las próximas 12 horas: ${list.map((h, j) => `${hh(j)}, ${n(h.v)}°`).join("; ")}. Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${heat}${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/><g text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${hh(j).slice(0, 2)}</text>`; }).join("")}</g>`;
 }
 function drawRain() {
   const list = hours.slice(0, 12), box = $("lluvia-c"), ok = list.length == 12 && list.every(h => h.mm != null) && list.reduce((s, h) => s + h.mm, 0) >= .1;

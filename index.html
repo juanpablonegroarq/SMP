@@ -23,11 +23,11 @@ h1,h2,p{margin:0}h2{font-size:24px;line-height:1.1;font-weight:800;margin-bottom
 select,button{font:600 16px Archivo,system-ui,sans-serif;min-height:44px;border-radius:22px;border:0;padding:0 18px;background:#fff;color:#10253a;cursor:pointer;color-scheme:light}
 :focus-visible{outline:3px solid #ffc928;outline-offset:2px}
 #now{margin-top:26px;display:grid;gap:18px 48px;justify-items:center;text-align:center}
-#disc{container-type:inline-size;position:relative;width:min(100%,360px);aspect-ratio:1;color-scheme:light}#anillo{position:absolute;inset:0;width:100%;height:100%}#anillo text{font:600 13px Archivo,system-ui,sans-serif;fill:#fff}#anillo .a{font-size:15px;font-weight:800}
-#disc>div{position:absolute;inset:0;display:grid;place-content:center;justify-items:center}#sky{width:12.5cqi;height:12.5cqi}#sens,#total{font-size:3.9cqi;line-height:1.35;min-height:1.35em;font-weight:600}#total{font-weight:800}
-#disc{--r1:#cdf0ff;--r2:#6cc8ff;--r3:#2f80ff;--r4:#1a2fd6;--r5:#07164f;--t1:#cf9dff;--t2:#9a2fe6;--t3:#560d9e;--t4:#c80f45}@media(min-width:760px){#now{grid-template-columns:360px 1fr;justify-items:start;align-items:center;text-align:left}}
+#disc{container-type:inline-size;position:relative;width:min(100%,400px);aspect-ratio:1;color-scheme:light}#anillo{position:absolute;inset:0;width:100%;height:100%}#anillo text{font:600 13px Archivo,system-ui,sans-serif}#anillo text:not(.t){fill:#fff}#anillo .t{font-size:12px;font-weight:700}#anillo .a{font-size:15px;font-weight:800}
+#disc>div{position:absolute;inset:0;display:grid;place-content:center;justify-items:center}#sky{width:11.5cqi;height:11.5cqi}#sens,#total{font-size:3.6cqi;line-height:1.35;min-height:1.35em;font-weight:600}#total{font-weight:800}
+#disc{--r1:#cdf0ff;--r2:#6cc8ff;--r3:#2f80ff;--r4:#1a2fd6;--r5:#07164f;--t1:#cf9dff;--t2:#9a2fe6;--t3:#560d9e;--t4:#c80f45}@media(min-width:760px){#now{grid-template-columns:400px 1fr;justify-items:start;align-items:center;text-align:left}}
 #place,#say,#meta{text-shadow:0 1px 10px rgb(8 34 66/.5)}#place{font-size:22px;font-weight:600}
-#temp{font-size:21cqi;font-weight:800;line-height:1;letter-spacing:-.04em}
+#temp{font-size:19cqi;font-weight:800;line-height:1;letter-spacing:-.04em}
 #say{font-size:clamp(22px,4vw,32px);font-weight:600;line-height:1.2;max-width:22em}#meta{margin-top:8px}
 #scene{position:absolute;inset:0;width:100%;height:100%}
 #note{background:#ffc928;color:#10253a;font-weight:600}#note .in{padding-block:10px}#note:empty,[hidden]{display:none!important}
@@ -57,7 +57,7 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 #cam-f iframe{display:block;width:100%;height:auto;max-width:800px;aspect-ratio:16/9;border:0;border-radius:12px;margin-top:16px}</style></head><body>
 <header id="hero">
 <div class="in"><div class="top"><h1><img src="logo.svg" alt="SMP" width="64" height="64"></h1><select id="loc" aria-label="Localidad"></select><div id="sbox"><button id="share" type="button" aria-expanded="false" aria-controls="smenu">Compartir</button><div id="smenu" hidden><a id="s-wa" target="_blank" rel="noopener">WhatsApp</a><button id="s-copy" type="button">Copiar enlace</button><button id="s-more" type="button">Más opciones</button></div></div></div>
-<div id="now" aria-live="polite"><div id="disc"><svg id="anillo" viewBox="0 0 360 360" role="img"></svg><div><svg id="sky" viewBox="0 0 64 64" aria-hidden="true"></svg><p id="temp">–°</p><p id="sens"></p><p id="total"></p></div></div>
+<div id="now" aria-live="polite"><div id="disc"><svg id="anillo" viewBox="-25 -25 410 410" role="img"></svg><div><svg id="sky" viewBox="0 0 64 64" aria-hidden="true"></svg><p id="temp">–°</p><p id="sens"></p><p id="total"></p></div></div>
 <div><p id="place"></p><p id="say">Buscando el tiempo…</p><p id="meta"></p></div></div></div>
 <canvas id="scene" aria-hidden="true"></canvas></header>
 <div id="note" role="status"></div><div id="aviso" role="status" class=""></div>
