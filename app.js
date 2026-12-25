@@ -133,12 +133,19 @@ function kind(h) {
   const storm = h.c >= 95, wet = storm || h.mm >= .1;
   return !wet ? null : RAIN[h.g >= 75 || storm && h.mm >= 15 ? 4 : storm ? 3 : h.mm >= 7.5 ? 2 : h.mm >= 1.3 ? 1 : 0];
 }
-// Anillo de la portada: una vuelta son 12 horas, con 5 marcas por hora. El borde blanco separa los azules del fondo.
+// Anillo de la portada: una vuelta son 12 horas. Afuera, una barra por hora: el color es la intensidad y el largo, los milímetros.
+// Adentro, la línea blanca de cada hora se llena según la probabilidad.
 function ring() {
   const list = hours.slice(0, 12), ok = list.length == 12 && list.every(h => h.mm != null), hh = j => list[j].t.slice(11, 13) + " h", wet = ok && list.some(kind);
+  $("total").textContent = wet ? `${mm(list.reduce((s, h) => s + h.mm, 0))} mm en 12 h` : "";
   if (!ok) { $("anillo").innerHTML = ""; return; }
-  const ticks = [...Array(60)].map((_, k) => { const r = kind(list[Math.floor(k / 5)]); return `<g transform="rotate(${k * 6} 180 180)">${r ? `<path stroke="#fff" stroke-width="10" d="M180 24.500V61.500"/><path stroke="${r[1]}" d="M180 26V60"/>` : '<path stroke="#fff" opacity=".28" d="M180 30V60"/>'}</g>`; }).join("");
-  $("anillo").innerHTML = `<title>Lluvia de las próximas 12 horas: ${wet ? list.filter(kind).map(h => `${h.t.slice(11, 13)} h, ${kind(h)[0].toLowerCase()}`).join("; ") : "sin lluvia prevista"}.</title><g stroke-width="7">${ticks}</g><g text-anchor="middle"><text class="a" x="180" y="19">Ahora</text><text x="282" y="185">${hh(3)}</text><text x="180" y="290">${hh(6)}</text><text x="78" y="185">${hh(9)}</text></g>`;
+  const at = (r, deg) => { const a = (deg - 90) * Math.PI / 180; return [180 + r * Math.cos(a), 180 + r * Math.sin(a)].map(v => v.toFixed(1)); };
+  const arc = (r, a, b) => `M${at(r, a)}A${r} ${r} 0 0 1 ${at(r, b)}`, R = 108;
+  const bars = list.map((h, j) => {
+    const r = kind(h), out = R + (r ? 6 + 34 * Math.min(1, Math.sqrt(h.mm / 5)) : 8), a = j * 30 + 1.5, b = a + 27;
+    return `<path d="${arc(out, a, b)}L${at(R, b)}A${R} ${R} 0 0 0 ${at(R, a)}Z" ${r ? `fill="${r[1]}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"` : 'fill="#fff" opacity=".28"'}/><g fill="none" stroke="#fff" stroke-width="6"><path opacity=".25" d="${arc(99, a, b)}"/>${h.p > 0 ? `<path d="${arc(99, a, a + 27 * h.p / 100)}"/>` : ""}</g>`;
+  }).join("");
+  $("anillo").innerHTML = `<title>Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${bars}<g text-anchor="middle"><text class="a" x="180" y="19">Ahora</text><text x="345" y="185">${hh(3)}</text><text x="180" y="350">${hh(6)}</text><text x="15" y="185">${hh(9)}</text></g>`;
 }
 function drawRain() {
   const list = hours.slice(0, 12), box = $("lluvia-c"), ok = list.length == 12 && list.every(h => h.mm != null) && list.reduce((s, h) => s + h.mm, 0) >= .1;
@@ -171,7 +178,7 @@ async function load() {
     console.error(e); data = store.get(key);
     const ok = data && render();
     $("note").innerHTML = `<div class="in">${ok ? `Sin conexión con el servicio. Se muestra lo último guardado, del ${data.current.time.slice(8, 10)}/${data.current.time.slice(5, 7)} a las ${data.current.time.slice(11, 16)}.` : "No se pudo obtener el tiempo. Revisá la conexión; la app reintenta sola."}</div>`;
-    if (!ok) { data = null; $("temp").textContent = "–°"; $("sens").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Sin datos por ahora."; $("aviso").textContent = ""; }
+    if (!ok) { data = null; $("temp").textContent = "–°"; $("sens").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Sin datos por ahora."; $("aviso").textContent = ""; }
   }
 }
 function drawZones(now) {
@@ -198,7 +205,7 @@ function go(first) {
   if (next == cur) return;
   cur = next; data = null; hours = [];
   store.set("smp:ultima", cur.id); $("loc").value = cur.id; document.title = `${cur.nombre}: SMP`;
-  $("place").textContent = cur.nombre; $("temp").textContent = "–°"; $("sens").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Buscando el tiempo…"; $("meta").textContent = ""; $("main").hidden = true;
+  $("place").textContent = cur.nombre; $("temp").textContent = "–°"; $("sens").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Buscando el tiempo…"; $("meta").textContent = ""; $("main").hidden = true;
   $("aviso").textContent = ""; $("aviso").className = "";
   const br = cur.zona == "Brasil";
   $("oficial").href = br ? "https://portal.inmet.gov.br/" : "https://www.smn.gob.ar/alertas";
