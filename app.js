@@ -1,7 +1,7 @@
 "use strict";
 {
 const $ = id => document.getElementById(id), API = "https://api.open-meteo.com/v1/forecast", TZ = "America/Argentina/Buenos_Aires";
-const n = v => v == null || !isFinite(v) ? "–" : Math.round(v).toLocaleString("es-AR");
+const n = v => v == null || !isFinite(v) ? "–" : (Math.round(v) + 0).toLocaleString("es-AR");
 const CODES = [[[0],"Despejado","sol"],[[1],"Mayormente despejado","sol"],[[2],"Parcialmente nublado","algo"],[[3],"Nublado","nube"],[[45,48],"Niebla","niebla"],[[51,53,55,56,57],"Llovizna","lluvia"],[[61,80],"Lluvia débil","lluvia"],[[63,81],"Lluvia moderada","lluvia"],[[65,82],"Lluvia fuerte","lluvia"],[[66,67],"Lluvia helada","lluvia"],[[71,73,75,77,85,86],"Nieve","nieve"],[[95,96,97,99],"Tormenta","rayo"]];
 const wx = c => { const f = CODES.find(x => x[0].includes(c)); return f ? { t: f[1], k: f[2] } : { t: "Sin datos", k: "nube" }; };
 const CLOUD = '<path fill="#c9d6e2" stroke="#7f95a9" d="M18 46a10 10 0 0 1 1-20 14 14 0 0 1 27-1 10.500 10.500 0 0 1 1 21z"/>';
@@ -153,14 +153,15 @@ const RAIN = [[0, "Llovizna", "var(--r1)"], [.5, "Lluvia débil", "var(--r2)"], 
 const STORM = [[0, "Tormenta con poca lluvia", "var(--t1)"], [2, "Tormenta", "var(--t2)"], [10, "Tormenta con lluvia fuerte", "var(--t3)"]];
 const grade = (list, v) => list.findLastIndex(x => (v ?? 0) >= x[0]);
 function kind(h) {
+  if (wx(h.c).k == "nieve") return h.mm >= .1 ? ["Nieve", "var(--nv)"] : null;
   const storm = h.c >= 95;
   if (!storm && !(h.mm >= .1)) return null;
   if (h.g >= 75 || storm && h.mm >= 15) return ["Temporal", "var(--t4)"];
   const list = storm ? STORM : RAIN;
   return list[grade(list, h.mm)].slice(1);
 }
-// Color de cada temperatura: de verde muy claro (5° o menos) a bordó (40° o más), con los tonos intermedios. El último valor es el color del número.
-const TEMPS = [[5, "#dcf8c6"], [12, "#4fbf4a"], [18, "#ffdc32"], [24, "#ff9628"], [30, "#e62d1e"], [35, "#a01014"], [40, "#5a0a20"]];
+// Color de cada temperatura: celeste bajo cero y, desde 0°, de verde muy claro a bordó (40° o más), con los tonos intermedios. También da el color del número.
+const TEMPS = [[-5, "#6cc3f5"], [-1, "#d2f0ff"], [0, "#dcf8c6"], [5, "#dcf8c6"], [12, "#4fbf4a"], [18, "#ffdc32"], [24, "#ff9628"], [30, "#e62d1e"], [35, "#a01014"], [40, "#5a0a20"]];
 function warm(v) {
   const k = TEMPS.findIndex(t => v < t[0]), [a, b] = k < 0 ? [TEMPS.at(-1), TEMPS.at(-1)] : [TEMPS[Math.max(0, k - 1)], TEMPS[k]], q = a == b ? 0 : (v - a[0]) / (b[0] - a[0]);
   const c = [1, 3, 5].map(i => { const x = parseInt(a[1].slice(i, i + 2), 16), y = parseInt(b[1].slice(i, i + 2), 16); return Math.round(x + (y - x) * q); });
@@ -180,7 +181,7 @@ function ring() {
   }).join("");
   const heat = list.map((h, j) => {
     if (h.v == null) return "";
-    const [fill, ink] = warm(h.v), [x, y] = at(192, j * 30);
+    const [fill, ink] = warm(Math.round(h.v)), [x, y] = at(192, j * 30);
     return `<path fill="none" stroke="${fill}" stroke-width="24" d="${arc(192, j * 30 - 14.4, j * 30 + 14.4)}"/><text class="t" fill="${ink}" text-anchor="middle" x="${x}" y="${y}" dy=".36em">${n(h.v)}°</text>`;
   }).join("");
   $("anillo").innerHTML = `<title>Temperatura de las próximas 12 horas: ${list.map((h, j) => `${hh(j)}, ${n(h.v)}°`).join("; ")}. Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${heat}${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/><g text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${hh(j).slice(0, 2)}</text>`; }).join("")}</g>`;
@@ -194,7 +195,7 @@ function drawRain() {
   const W = box.clientWidth;
   if (!W) return;
   const cw = W / list.length, bw = Math.min(56, cw - 4), max = Math.max(4, top.mm), x = j => cw * (j + .5), y = v => 128 - v / max * 100;
-  box.innerHTML = `<svg role="img" aria-label="Lluvia por hora. ${$("lluvia-t").textContent}">${list.map((h, j) => { const b = 128 - y(h.mm), r = Math.min(4, b / 2, bw / 2), l = x(j) - bw / 2; return (h.mm >= .1 ? `<path fill="${kind(h)[1]}" d="M${l} 128v${r - b}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V128z"/><text class="v" x="${x(j)}" y="${y(h.mm) - 7}" text-anchor="middle">${mm(h.mm)}</text>` : "") + `<text x="${x(j)}" y="148" text-anchor="middle">${hh(h.t)}</text><text class="p" x="${x(j)}" y="168" text-anchor="middle">${n(h.p)}</text>`; }).join("")}<path stroke="var(--line)" d="M0 128.500H${W}"/></svg><div class="tip" hidden></div>`;
+  box.innerHTML = `<svg role="img" aria-label="Lluvia por hora. ${$("lluvia-t").textContent}">${list.map((h, j) => { const b = 128 - y(h.mm), r = Math.min(4, b / 2, bw / 2), l = x(j) - bw / 2; return (h.mm >= .1 ? `<path fill="${kind(h)[1]}"${kind(h)[0] == "Nieve" ? ' stroke="var(--soft)"' : ""} d="M${l} 128v${r - b}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V128z"/><text class="v" x="${x(j)}" y="${y(h.mm) - 7}" text-anchor="middle">${mm(h.mm)}</text>` : "") + `<text x="${x(j)}" y="148" text-anchor="middle">${hh(h.t)}</text><text class="p" x="${x(j)}" y="168" text-anchor="middle">${n(h.p)}</text>`; }).join("")}<path stroke="var(--line)" d="M0 128.500H${W}"/></svg><div class="tip" hidden></div>`;
   const tip = box.lastChild;
   box.onpointermove = box.onpointerdown = e => {
     const j = Math.max(0, Math.min(list.length - 1, Math.floor((e.clientX - box.getBoundingClientRect().left) / cw))), h = list[j];
