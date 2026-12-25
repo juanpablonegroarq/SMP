@@ -40,6 +40,7 @@ const LOCALIDADES = [
   ["miramar", "Miramar", "Provincia de Buenos Aires", -38.2716, -57.8389],
   ["pila", "Pila", "Provincia de Buenos Aires", -36.0042, -58.1411],
   ["rauch", "Rauch", "Provincia de Buenos Aires", -36.7744, -59.0883],
+  ["san-miguel-del-monte", "San Miguel del Monte", "Provincia de Buenos Aires", -35.4392, -58.8074],
   ["santa-fe", "Santa Fe de la Veracruz", "Santa Fe", -31.6488, -60.7087],
   ["villa-la-angostura", "Villa La Angostura", "Patagonia", -40.7617, -71.6463],
   ["pipa", "Pipa", "Brasil", -6.2303, -35.0464, "2414209"]
