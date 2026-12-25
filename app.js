@@ -12,7 +12,8 @@ const icon = (k, day = 1) => {
 };
 const svg = (c, day) => `<svg viewBox="0 0 64 64" role="img" aria-label="${wx(c).t}">${icon(wx(c).k, day)}</svg>`;
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const find = id => LOCALIDADES.find(l => l.id === id);
+let aqui = null; // La ubicación del celular, como una localidad más. No está en LOCALIDADES porque cambia en cada equipo.
+const find = id => id == "aqui" ? aqui : LOCALIDADES.find(l => l.id === id);
 const zones = [...new Set(LOCALIDADES.map(l => l.zona))];
 let cur, data, smn, sat, inmet, hours = [], days = [], req = 0, tick = 0, view = store.get("smp:vista") || "hora", dayAt = 0;
 
@@ -21,7 +22,7 @@ async function api(params) {
   if (!r.ok) throw Error("HTTP " + r.status);
   return r.json();
 }
-$("loc").innerHTML = zones.map(z => `<optgroup label="${z}">${LOCALIDADES.filter(l => l.zona == z).map(l => `<option value="${l.id}">${l.nombre}</option>`).join("")}</optgroup>`).join("");
+$("loc").innerHTML = (navigator.geolocation ? '<option value="aqui">Mi ubicación</option>' : "") + zones.map(z => `<optgroup label="${z}">${LOCALIDADES.filter(l => l.zona == z).map(l => `<option value="${l.id}">${l.nombre}</option>`).join("")}</optgroup>`).join("");
 
 // Primera hora con lluvia: probable (50 % o más) o, si no hay, posible (20 % o más y el modelo da lluvia).
 function nextRain(list) {
@@ -49,7 +50,7 @@ function scene(c, k, seen, D, d0) {
   Cielo.mostrar({ luz, tibio, cubierto: k == "nube", cielo, tipo, nubes: seen?.nubes ?? [0, 25, 55, 100][code] ?? 100, fuerza, viento: c.wind_speed_10m ?? 0, dir: c.wind_direction_10m ?? 90, dia: !!c.is_day, hora: Math.max(0, Math.min(1, hora)) });
 }
 function render() {
-  const c = data.current, H = data.hourly, D = data.daily, seen = Ajuste.visto(sat, cur.id, c.is_day), w = wx(Ajuste.ahora(c.weather_code, seen));
+  const c = data.current, H = data.hourly, D = data.daily, seen = Ajuste.visto(sat, cur.sat ?? cur.id, c.is_day), w = wx(Ajuste.ahora(c.weather_code, seen));
   // Al abrir sin conexión, las horas ya pasadas no se muestran.
   const nowKey = new Date().toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T").slice(0, 13);
   let i = H.time.findIndex(t => t.slice(0, 13) >= nowKey);
@@ -104,12 +105,12 @@ function showSmn() {
   rain(e);
   $("medido").textContent = e ? `Medido por el SMN en ${e.nombre}${km(e) > 25 ? `, a ${n(km(e))} km,` : ""} a las ${e.obs.hora.slice(11, 16)}: ${e.obs.temp.toLocaleString("es-AR")}°, ${e.obs.estado.toLowerCase()}.` : "";
   if (!e && inmet?.id == cur.id && now - inmet.at < 3 * 36e5) $("medido").textContent = `Medido por el INMET en ${inmet.nombre}, a ${inmet.km} km, a las ${inmet.hora}: ${inmet.temp.toLocaleString("es-AR")}°${inmet.mm > 0 ? `, con ${inmet.mm.toLocaleString("es-AR")} mm de lluvia en la última hora` : ""}.`;
-  const v = Ajuste.visto(sat, cur.id, data.current.is_day);
+  const v = Ajuste.visto(sat, cur.sat ?? cur.id, data.current.is_day);
   $("nubes").textContent = v ? `Cielo visto por satélite a las ${v.hora}: ${v.texto}. ${v.tipo ? `${v.tipo.nombre}${v.tipo.detalle ? `: ${v.tipo.detalle[0].toLowerCase()}${v.tipo.detalle.slice(1)}` : "."}` : ""} ${v.cambio}`.replace(/ +/g, " ").trim() : "";
 }
 // Aviso: lluvia medida por el SMN en la última hora o probable en las próximas 12.
 function rain(e) {
-  const code = Ajuste.ahora(data.current.weather_code, Ajuste.visto(sat, cur.id, data.current.is_day)), r = nextRain(hours.slice(0, 12)), falling = ["lluvia", "nieve", "rayo"].includes(wx(code).k);
+  const code = Ajuste.ahora(data.current.weather_code, Ajuste.visto(sat, cur.sat ?? cur.id, data.current.is_day)), r = nextRain(hours.slice(0, 12)), falling = ["lluvia", "nieve", "rayo"].includes(wx(code).k);
   const seen = e && km(e) <= 25 && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 1.5 * 36e5 && /lluvia|llovizna|tormenta|chaparr/i.test(e.obs.estado) && !/hora anterior/i.test(e.obs.estado);
   $("aviso").className = seen || falling || r?.sure && r.i < 6 ? "si" : "";
   $("aviso").textContent = seen ? `Llueve: el SMN lo midió en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}.` : falling ? `${wx(code).t} en ${cur.nombre}, según el pronóstico.` : r ? `${r.text} en ${cur.nombre} ${r.i ? r.at : "en esta hora"} (${n(r.p)} %). Mirá el radar.` : `El pronóstico no da lluvia en ${cur.nombre} en las próximas 12 horas. Mirá el radar por si ya se acerca.`;
@@ -208,23 +209,46 @@ async function loadZones() {
 // Cada localidad tiene su dirección, /SMP/tigre/, para que al compartirla se vea su portada. Las viejas, /SMP/#tigre, siguen andando.
 const ROOT = new URL(document.baseURI).pathname;
 function visit(id) {
+  if (id == "aqui") { locate(); return; }
   if (id == cur?.id) return;
   try { history.pushState(null, "", ROOT + id + "/"); } catch { location.hash = id; return; }
   go();
 }
 function go(first) {
-  const inPath = location.pathname.startsWith(ROOT) && find(location.pathname.slice(ROOT.length).split("/")[0]), next = find(location.hash.slice(1)) || inPath || (first && find(store.get("smp:ultima"))) || cur || LOCALIDADES[0];
-  if (inPath != next || location.hash || location.search) try { history.replaceState(null, "", ROOT + next.id + "/"); } catch {}
+  const inPath = location.pathname.startsWith(ROOT) && find(location.pathname.slice(ROOT.length).split("/")[0]), next = find(location.hash.slice(1)) || inPath || (history.state == "aqui" && aqui) || (first && find(store.get("smp:ultima"))) || cur || LOCALIDADES[0];
+  if (inPath != next || location.hash || location.search) try { history.replaceState(next == aqui ? "aqui" : null, "", ROOT + (next == aqui ? "" : next.id + "/")); } catch {}
   if (next == cur) return;
   cur = next; data = null; hours = [];
-  store.set("smp:ultima", cur.id); $("loc").value = cur.id; document.title = `${cur.nombre}: SMP`;
-  $("place").textContent = cur.nombre; $("temp").textContent = "–°"; $("sens").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Buscando el tiempo…"; $("meta").textContent = ""; $("main").hidden = true;
+  store.set("smp:ultima", cur.id); $("loc").value = cur.id; document.title = `${cur.titulo || cur.nombre}: SMP`;
+  $("place").textContent = cur.titulo || cur.nombre; $("temp").textContent = "–°"; $("sens").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Buscando el tiempo…"; $("meta").textContent = ""; $("main").hidden = true;
   $("aviso").textContent = ""; $("aviso").className = "";
   const br = cur.zona == "Brasil";
   $("oficial").href = br ? "https://portal.inmet.gov.br/" : "https://www.smn.gob.ar/alertas";
   $("oficial").textContent = br ? "Instituto Nacional de Meteorología de Brasil (INMET)" : "Servicio Meteorológico Nacional";
   $("links").innerHTML = [["Ventusky", `https://www.ventusky.com/?p=${cur.lat};${cur.lon};9&l=radar`], ["Windguru", "https://www.windguru.cz/"], ["AccuWeather", "https://www.accuweather.com/"], ...(br ? [] : [["Radar del SMN", "https://www.smn.gob.ar/radar"]])].map(l => `<a href="${l[1]}">${l[0]}</a>`).join("");
   drawZones(now); load(); loadInmet(); Rio.go(cur); Mareas.go(cur); Camaras.go(cur); ventusky(); if (!first) scrollTo(0, 0);
+}
+// Ubicación del celular. Se redondea a 0,01 grados (cerca de 1 km) antes de usarla y se guarda solo en el equipo.
+function setHere({ lat, lon }) {
+  const d = l => Math.hypot(l.lat - lat, (l.lon - lon) * Math.cos(lat * Math.PI / 180)) * 111, near = LOCALIDADES.reduce((a, b) => d(b) < d(a) ? b : a), k = d(near);
+  aqui = { id: "aqui", nombre: "tu ubicación", titulo: k < 12 ? `Tu ubicación, cerca de ${near.nombre}` : k < 150 ? `Tu ubicación, a ${n(k)} km de ${near.nombre}` : "Tu ubicación", zona: k < 150 ? near.zona : "", lat, lon, sat: k < 12 ? near.id : "", cerca: k < 12 ? near : null };
+}
+function locate(silent) {
+  const say = t => { $("note").innerHTML = t && `<div class="in">${t}</div>`; };
+  if (!silent) say("Buscando tu ubicación…");
+  navigator.geolocation.getCurrentPosition(({ coords: c }) => {
+    if (silent && cur != aqui) return;
+    const p = { lat: +c.latitude.toFixed(2), lon: +c.longitude.toFixed(2) }, same = aqui && aqui.lat == p.lat && aqui.lon == p.lon;
+    say("");
+    if (same && cur == aqui) return;
+    if (!same) { setHere(p); store.set("smp:gps", p); store.set("smp:aqui", null); }
+    try { history[silent ? "replaceState" : "pushState"]("aqui", "", ROOT); } catch {}
+    go(silent);
+  }, e => {
+    console.warn(e.message); if (silent) return;
+    $("loc").value = cur.id;
+    say(e.code == 1 ? "SMP no tiene permiso para usar tu ubicación. Podés darlo en los ajustes del navegador o elegir una localidad del listado." : "No se pudo obtener tu ubicación. Probá de nuevo o elegí una localidad del listado.");
+  }, { maximumAge: 5 * 60e3, timeout: 15000 });
 }
 async function loadSmn() {
   try { const r = await fetch("datos/smn.json", { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); smn = await r.json(); } catch (e) { console.error(e); return; }
@@ -261,7 +285,8 @@ $("zones").onclick = e => { const a = e.target.closest("a"); if (!a || e.metaKey
 addEventListener("hashchange", () => go());
 addEventListener("popstate", () => go());
 // Menú para compartir: el texto lleva el tiempo de la localidad elegida y su enlace. La hora en el enlace evita que WhatsApp repita una portada vieja.
-const shared = () => ({ url: new URL(`${cur.id}/?h=${new Date().toLocaleString("sv-SE", { timeZone: TZ }).replace(/\D/g, "").slice(4, 10)}`, document.baseURI).href, text: data ? `${cur.nombre}: ${n(data.current.temperature_2m)}°. ${$("say").textContent}` : `El tiempo en ${cur.nombre}` });
+// Desde "Mi ubicación" se comparte la localidad más cercana, nunca la posición.
+const shared = () => { const p = cur == aqui ? aqui.cerca : cur, name = p?.nombre || "SMP"; return { url: new URL(`${p ? p.id + "/" : ""}?h=${new Date().toLocaleString("sv-SE", { timeZone: TZ }).replace(/\D/g, "").slice(4, 10)}`, document.baseURI).href, text: data ? `${name}: ${n(data.current.temperature_2m)}°. ${$("say").textContent}` : `El tiempo en ${name}` }; };
 function menu(open) {
   $("smenu").hidden = !open; $("share").setAttribute("aria-expanded", open);
   if (!open) return;
@@ -279,9 +304,10 @@ $("s-copy").onclick = async () => {
 $("s-more").onclick = () => { menu(false); navigator.share({ title: "SMP", ...shared() }).catch(() => {}); };
 document.addEventListener("click", e => { if (!$("sbox").contains(e.target)) menu(false); });
 document.addEventListener("keydown", e => { if (e.key == "Escape" && !$("smenu").hidden) { menu(false); $("share").focus(); } });
-const refresh = () => { tick = Date.now(); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); loadSmn(); loadSat(); loadInmet(); Rio.refresh(); Mareas.refresh(); Camaras.refresh(); };
+const refresh = () => { tick = Date.now(); if (cur == aqui) locate(true); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); loadSmn(); loadSat(); loadInmet(); Rio.refresh(); Mareas.refresh(); Camaras.refresh(); };
 const ro = new ResizeObserver(() => { draw(); drawRain(); }); ro.observe($("chart")); ro.observe($("lluvia-c"));
-showView(); go(true); loadZones(); loadSmn(); loadSat(); Camaras.refresh(); Rio.refresh(); tick = Date.now();
+const gps = navigator.geolocation && store.get("smp:gps"); if (gps) setHere(gps);
+showView(); go(true); if (cur == aqui) locate(true); loadZones(); loadSmn(); loadSat(); Camaras.refresh(); Rio.refresh(); tick = Date.now();
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - tick > 10 * 60e3) refresh(); });
 addEventListener("online", refresh);
