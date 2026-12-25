@@ -26,7 +26,7 @@ async function forecast(params) {
   try {
     all = await fresh(params);
     // Los otros modelos, para confirmar la lluvia; si fallan, la portada sale con el pronóstico principal.
-    const extra = await fresh({ forecast_days: params.get("forecast_days"), timezone: params.get("timezone"), hourly: "precipitation", models: Ajuste.MODELOS.join() }).catch(() => null);
+    const extra = await fresh({ forecast_days: params.get("forecast_days"), timezone: params.get("timezone"), hourly: "precipitation,temperature_2m", models: Ajuste.MODELOS.join() }).catch(() => null);
     if (extra) all.forEach((d, k) => { d.otros = { hourly: extra[k].hourly }; });
   }
   catch (e) {

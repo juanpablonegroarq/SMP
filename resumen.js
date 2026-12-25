@@ -3,7 +3,7 @@
   const TZ = "America/Argentina/Buenos_Aires", LINK = "https://juanpablonegroarq.github.io/SMP/centro/";
   const url = "https://api.open-meteo.com/v1/forecast?latitude=-34.6037&longitude=-58.3816&forecast_days=4&timezone=" + encodeURIComponent(TZ) +
     "&hourly=temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,wind_direction_10m_dominant,wind_gusts_10m_max,sunset";
-  const urlModelos = url.split("&hourly")[0] + "&hourly=precipitation&models=" + Ajuste.MODELOS;
+  const urlModelos = url.split("&hourly")[0] + "&hourly=precipitation,temperature_2m&models=" + Ajuste.MODELOS;
   const NAMES = [[[0], "despejado"], [[1], "mayormente despejado"], [[2], "parcialmente nublado"], [[3], "nublado"], [[45, 48], "niebla"], [[51, 53, 55, 56, 57], "llovizna"], [[61, 63, 65, 66, 67, 80, 81, 82], "lluvia"], [[71, 73, 75, 77, 85, 86], "nieve"], [[95, 96, 97, 99], "tormenta"]];
   const name = c => NAMES.find(x => x[0].includes(c))?.[1] || "sin datos";
   const wet = c => c > 50, r = Math.round, max = a => Math.max(...a), min = a => Math.min(...a);
@@ -50,5 +50,5 @@
     const mm = x => x.mm >= .5 ? `${x.mm.toLocaleString("es-AR")} mm de lluvia` : "sin lluvia prevista", riv = river(rio, now);
     return [...head(d), `🌡️ Mínima ${r(a.min)}°, máxima ${r(a.max)}°`, `☔ ${mm(a)[0].toUpperCase() + mm(a).slice(1)}`, riv, "", "*Próximos días*", ...next.map(b => `${long(b.d, { weekday: "long" })}: ${r(b.min)}° a ${r(b.max)}°, ${mm(b)}`), ...foot("modelo del SMN" + (riv ? " e INA" : ""))].filter((x, k, l) => x !== "" || l[k - 1] !== "").join("\n");
   }
-  root.Resumen = { url, urlModelos, text, textSmn };
+  root.Resumen = { lugar: { lat: -34.6037, lon: -58.3816 }, url, urlModelos, text, textSmn };
 })(globalThis);
