@@ -3,10 +3,10 @@
   // Modelos que se comparan con el pronóstico principal.
   const MODELOS = ["gfs_global", "icon_global", "ukmo_global_deterministic_10km", "gem_global", "meteofrance_arpege_world"];
   const cielo = nubes => nubes < 12.5 ? 0 : nubes < 37.5 ? 1 : nubes < 80 ? 2 : 3;
-  const debil = (c, mm) => c > 50 && c < 95 && !(mm >= 1);
+  const debil = (c, mm) => c > 50 && !(mm >= 1);
 
-  // Una lluvia de menos de 1 mm por hora se descarta si menos de dos de los otros modelos dan lluvia en esa hora.
-  // Comparado con Aeroparque (20/10 al 23/12/2026, 1559 horas): las falsas alarmas bajan de 144 a 76 y los aciertos, de 67 a 61.
+  // Una lluvia o tormenta de menos de 1 mm por hora se descarta si menos de dos de los otros modelos dan lluvia en esa hora.
+  // Comparado con Aeroparque (20/10 al 24/12/2026, 1583 horas): las falsas alarmas bajan de 154 a 81 y los aciertos, de 67 a 61.
   function firme(d, otros) {
     const H = d.hourly, O = otros?.hourly;
     if (!O || !H.cloud_cover) return d;
@@ -68,8 +68,9 @@
   const seco = v => !!v && (v.nubes <= 10 || !!v.tipo?.alta && v.tipo.fina);
   // Código del tiempo de ahora. Con otras nubes, la lluvia del pronóstico queda.
   function ahora(codigo, v) {
-    if (!v || codigo == null || codigo == 45 || codigo == 48 || codigo >= 95) return codigo;
+    if (!v || codigo == null || codigo == 45 || codigo == 48) return codigo;
     if (v.nubes <= 10) return v.nubes ? 1 : 0;
+    if (codigo >= 95) return codigo;
     if (seco(v)) return 2;
     if (codigo > 3) return codigo;
     return v.nubes < 80 ? 2 : v.tipo?.fina === false ? 3 : Math.max(codigo, 2);
