@@ -112,25 +112,38 @@
     gotas = Array.from({ length: Math.min(n, 900) }, () => ({ x: rnd(), y: rnd(), z: .5 + rnd() * .5, f: rnd() * 6.28 }));
     estrellas = s.luz < .5 && ["sol", "nube"].includes(s.cielo) ? Array.from({ length: Math.round(90 * area * (1 - s.luz * 1.8) * (1 - Math.min(s.nubes, 90) / 100)) }, () => ({ x: rnd(), y: rnd(), r: .5 + rnd() * 1.1, f: rnd() * 6.28 })) : [];
   }
+  const solX = () => W * (.88 - .76 * s.hora), solY = () => H - 70 - 30 * Math.sin(Math.PI * s.hora) + 25 * s.tibio;
+  // Sol sobreexpuesto, como en una foto: centro blanco, resplandor que se apaga de a poco y destellos finos e irregulares.
+  // Con el sol en el horizonte (k = 1) el disco se distingue mejor y la luz es naranja.
+  const soles = new Map();
+  function luzSolar(k) {
+    if (soles.has(k)) return soles.get(k);
+    const L = 640, r0 = 21 + 9 * k, mezcla = (a, b, x) => a + (b - a) * x, capa = pinta => { const c = lienzo(L, L), x2 = c.getContext("2d"), im = x2.createImageData(L, L); for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) { const dx = x - L / 2 + .5, dy = y - L / 2 + .5, p = pinta(Math.hypot(dx, dy), Math.atan2(dy, dx) / (2 * Math.PI) + .5); if (p) im.data.set(p, (y * L + x) * 4); } x2.putImageData(im, 0, 0); return c; };
+    const centro = [[255, 255, 252], [255, 236, 168]], medio = [[255, 243, 205], [255, 186, 84]], lejos = [[235, 244, 255], [255, 140, 84]], tono = (n, q) => mezcla(q[0][n], q[1][n], k);
+    const color = r => { const u = paso(r0 * (.8 - .5 * k), r0 * (2.6 - 1.2 * k), r), v = paso(60, 220, r); return [0, 1, 2].map(n => mezcla(mezcla(tono(n, centro), tono(n, medio), u), tono(n, lejos), v)); };
+    const halo = capa(r => {
+      if (r > 319) return null;
+      const disco = mezcla(5 * Math.exp(-((r / r0) ** 2)), 2.6 * paso(r0 + 7, r0 - 5, r), k), brillo = 1.1 * Math.exp(-r / (30 + 26 * k)) + (.34 + .2 * k) * Math.exp(-r / (105 + 30 * k));
+      return [...color(r), 255 * (1 - Math.exp(-disco - brillo)) * paso(319, 150, r)];
+    });
+    const rayos = capa((r, a) => {
+      if (r > 319 || r < r0 * .5) return null;
+      const n = paso(.5, .85, ruido(a * 26, 3.3, 26, 21, 3)) * .8 + paso(.55, .8, ruido(a * 9, 7.7, 9, 40, 2)) * .5;
+      return [...color(r), 255 * n * (.5 - .3 * k) * Math.exp(-r / 80) * paso(r0 * .5, r0 * 2, r)];
+    });
+    soles.set(k, [halo, rayos]); return soles.get(k);
+  }
   function astro() {
     if (!["sol", "nube"].includes(s.cielo)) return;
     const opaco = { Altostratus: 1, Nimbostratus: 1, Stratus: 1, "Posible cumulonimbus": 1, Stratocumulus: .8 }[s.tipo] || 0;
     if (opaco == 1 && s.nubes >= 80) return;
-    const x = W * (.88 - .76 * s.hora), y = H - 70 - 45 * Math.sin(Math.PI * s.hora) + 25 * s.tibio;
+    const x = solX(), y = solY();
     g.save(); g.globalAlpha = 1 - opaco * .6; g.translate(x, y);
-    // Se dibuja de adelante hacia atrás: primero el disco, después los rayos y el resplandor.
+    // Se dibuja de adelante hacia atrás: primero los destellos, después el resplandor con el disco.
     if (s.dia) {
-      const k = s.tibio, tono = `255,${Math.round(230 - 60 * k)},${Math.round(140 - 60 * k)}`, r = 34 + 8 * k;
-      let c = g.createRadialGradient(-8, -8, 4, 0, 0, r); c.addColorStop(0, "#fffbe6"); c.addColorStop(1, `rgb(255,${Math.round(210 - 70 * k)},${Math.round(64 - 10 * k)})`); g.fillStyle = c; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
-      g.save(); g.rotate(t * .05);
-      if (!opaco) for (let i = 0; i < 18; i++) {
-        const a = i * Math.PI / 9, l = (i % 2 ? 105 : 165) + 22 * Math.sin(t * .8 + i * 2.1), b = i % 2 ? .05 : .075;
-        c = g.createRadialGradient(0, 0, r, 0, 0, l); c.addColorStop(0, "rgba(255,240,180,.55)"); c.addColorStop(1, "rgba(255,240,180,0)"); g.fillStyle = c;
-        g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a - b) * l, Math.sin(a - b) * l); g.lineTo(Math.cos(a + b) * l, Math.sin(a + b) * l); g.fill();
-      }
-      g.restore();
-      c = g.createRadialGradient(0, 0, 20, 0, 0, 230); c.addColorStop(0, `rgba(${tono},.75)`); c.addColorStop(.35, `rgba(${tono},.25)`); c.addColorStop(1, `rgba(${tono},0)`);
-      g.fillStyle = c; g.fillRect(-230, -230, 460, 460);
+      const [halo, rayos] = luzSolar(Math.round(s.tibio * 4) / 4);
+      if (!opaco) for (const [giro, a] of [[t * .012, .75 + .25 * Math.sin(t * .5)], [2 - t * .009, .75 - .25 * Math.sin(t * .5)]]) { g.save(); g.rotate(giro); g.globalAlpha = a; g.drawImage(rayos, -320, -320); g.restore(); }
+      g.globalAlpha = 1 - opaco * .5; g.drawImage(halo, -320, -320);
     } else {
       // Fase de la luna, vista desde el hemisferio sur: al crecer se ilumina del lado izquierdo.
       const f = ((Date.now() / 864e5 - 10962.76) / 29.530588 % 1 + 1) % 1, k = Math.cos(f * 2 * Math.PI), r = 26;
@@ -161,6 +174,7 @@
     astro();
     g.fillStyle = "#fff"; for (const e of estrellas) { g.globalAlpha = .35 + .45 * Math.abs(Math.sin(t * .8 + e.f)); g.beginPath(); g.arc(e.x * W, e.y * H, e.r, 0, 7); g.fill(); } g.globalAlpha = 1;
     g.globalCompositeOperation = "source-over";
+    if (s.dia && ["sol", "nube"].includes(s.cielo) && !s.cubierto && s.nubes > 10) { g.globalCompositeOperation = "lighter"; g.globalAlpha = .28 - .16 * s.tibio; g.drawImage(luzSolar(Math.round(s.tibio * 4) / 4)[0], solX() - 320, solY() - 320); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; }
     if (luz) { g.lineJoin = "round"; g.strokeStyle = "#fff"; g.shadowColor = "#b9a8ff"; g.shadowBlur = 16; g.globalAlpha = Math.min(1, luz * 1.6); for (const [a, p] of rayo.ramas) { g.lineWidth = a; g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); } g.shadowBlur = 0; g.globalAlpha = 1; }
     if (s.cielo == "nieve") {
       g.fillStyle = "#fff"; for (const o of gotas) { o.y = (o.y + (38 + 34 * o.z) * dt / H) % 1; o.x = (o.x + (rumbo * s.viento * .9 + 14 * Math.sin(t + o.f)) * dt / W + 1) % 1; g.globalAlpha = .35 + .5 * o.z; g.beginPath(); g.arc(o.x * W, o.y * H, 1 + 2.4 * o.z * o.z, 0, 7); g.fill(); }
