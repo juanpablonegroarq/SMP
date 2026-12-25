@@ -222,8 +222,22 @@ def ultima_imagen(producto):
     raise RuntimeError(f"no hay imágenes recientes de {producto}")
 
 
-def topes(ids):
-    """Presión en el tope de las nubes (hPa) y espesor óptico: la mediana de los puntos con nubes cercanos."""
+def altura_sol(t, lat, lon):
+    """Altura del sol en grados, con menos de un grado de error."""
+    d = (t - dt.datetime(2000, 1, 1, 12, tzinfo=dt.timezone.utc)).total_seconds() / 86400
+    g = math.radians(357.529 + 0.98560028 * d)
+    ecl = math.radians(280.459 + 0.98564736 * d + 1.915 * math.sin(g) + 0.02 * math.sin(2 * g))
+    inc = math.radians(23.439)
+    ar, dec = math.atan2(math.cos(inc) * math.sin(ecl), math.cos(ecl)), math.asin(math.sin(inc) * math.sin(ecl))
+    ang = math.radians((280.46061837 + 360.98564736629 * d + lon) % 360) - ar
+    la = math.radians(lat)
+    return math.degrees(math.asin(math.sin(la) * math.sin(dec) + math.cos(la) * math.cos(dec) * math.cos(ang)))
+
+
+def topes(ids, hora):
+    """Presión en el tope de las nubes (hPa) y espesor óptico: la mediana de los puntos con nubes cercanos.
+
+    Con el sol a menos de 20 grados el espesor no es confiable y queda en null: la app informa solo la altura de las nubes."""
     salida = {}
     with ultima_imagen("ABI-L2-CTPF") as presion, ultima_imagen("ABI-L2-CODF") as espesor:
         def mediana(f, dato, lat, lon, n):
@@ -236,7 +250,7 @@ def topes(ids):
         for nombre, lat, lon in ids:
             p = mediana(presion, "PRES", lat, lon, 1)
             if p:
-                salida[nombre] = [round(p), mediana(espesor, "COD", lat, lon, 1)]
+                salida[nombre] = [round(p), mediana(espesor, "COD", lat, lon, 1) if altura_sol(hora, lat, lon) >= 20 else None]
     return salida
 
 
@@ -270,7 +284,7 @@ def satelite():
     if not nubes:
         raise RuntimeError("la imagen no trae datos sobre las localidades")
     try:
-        tope = topes([x for x in lugares() if nubes.get(x[0], 0) > 10])
+        tope = topes([x for x in lugares() if nubes.get(x[0], 0) > 10], fin)
     except Exception as e:  # noqa: BLE001
         print("Sin tipo de nubes:", e)
         tope = {}
