@@ -1,9 +1,11 @@
 name: Prueba aeropuertos
 on: { push: { branches: [claude/prueba-aire] } }
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   p:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q numpy && python3 prueba.py
+      - run: pip install -q numpy h5py && python3 -u wrf.py
+      - run: git config user.name prueba && git config user.email prueba@users.noreply.github.com && git add -f wrf.json.gz && git commit -qm "Datos de la prueba" && git push
