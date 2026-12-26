@@ -1,0 +1,15 @@
+name: Prueba METAR
+on: { push: { branches: [claude/prueba-metar] } }
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          I=SABE,SAEZ,SADP,SADF,SADM,SADJ,SADL,SAAR,SAZM,SAAV,SAAJ,SAZT,SAZO,SAZP,SAZB,SAZG,SAZS,SAZF,SAZD,SAZL,SBSG,SBNT
+          curl -s -m 25 -w '\nAW %{http_code}\n' "https://aviationweather.gov/api/data/metar?ids=$I&format=json&hours=4" -o a.json; python3 - <<'P'
+          import json,datetime
+          d=json.load(open('a.json'));print(len(d),sorted({x['icaoId'] for x in d}));print(json.dumps(d[0])[:700])
+          for x in d: print('M',x['rawOb'][:110],'| recibido',x.get('receiptTime'))
+          P
+          curl -s -m 15 -w '\nTG %{http_code}\n' https://tgftp.nws.noaa.gov/data/observations/metar/stations/SABE.TXT
