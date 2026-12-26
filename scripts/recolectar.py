@@ -577,6 +577,41 @@ def modelo():
     return {"ciclo": inicio, "pedidos": len(ids), "lluvia": {lugar: [h[k] for h in horas] for k, lugar in enumerate(celdas)}}
 
 
+def sismos():
+    """Últimos sismos del INPRES. La lista trae solo los 30 más nuevos: se suman a los ya guardados, hasta 30 días."""
+    texto, ahora = bajar("https://www.inpres.gob.ar/mapa/sismos.xml").decode("utf-8", "replace"), dt.datetime.now(AR)
+    nuevos = {}
+    for x in re.findall(r"<item>(.*?)</item>", texto, re.S):
+        v = {k: html.unescape(d.strip()) for k, d in re.findall(r"<(\w+)>([^<]*)</", x)}
+        try:
+            # El identificador es la fecha y hora UTC del sismo.
+            hora = dt.datetime.strptime(v["idSismo"][:14], "%Y%m%d%H%M%S").replace(tzinfo=dt.timezone.utc).astimezone(AR)
+            s = {"id": v["idSismo"], "hora": hora.strftime("%Y-%m-%dT%H:%M"), "lat": float(v["latitud"]), "lon": float(v["longitud"]), "prof": float(v["prof"]), "mg": float(v["mg"])}
+        except (KeyError, ValueError):
+            continue
+        # Rojo: sentido. Negro: revisado. Cualquier otro color (azul): automático, puede estar errado.
+        color = v.get("color_link", "").lower().lstrip("#")
+        if color in ("f00", "ff0000"):
+            s["sentido"] = True
+        elif color not in ("000", "000000"):
+            s["auto"] = True
+        nuevos[s["id"]] = s
+    if not nuevos:
+        raise RuntimeError("la lista del INPRES vino vacía")
+    primero = min(s["hora"] for s in nuevos.values())
+    try:
+        previo = json.loads((DATOS / "sismos.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previo = {"desde": primero, "sismos": []}
+    # Dentro del período de la lista vale solo lo que dice la lista: así desaparecen los automáticos que el INPRES descartó.
+    todos = [s for s in previo["sismos"] if s["hora"] < primero] + list(nuevos.values())
+    limite = (ahora - dt.timedelta(days=30)).strftime("%Y-%m-%dT%H:%M")
+    # Si entre una lectura y otra pasaron más sismos de los que entran en la lista, el período vuelve a empezar.
+    seguido = not previo["sismos"] or max(s["hora"] for s in previo["sismos"]) >= primero
+    desde = max(limite, previo["desde"]) if seguido else primero
+    return {"desde": desde, "sismos": sorted((s for s in todos if s["hora"] >= desde), key=lambda s: s["hora"], reverse=True)}
+
+
 def alertas():
     """Alertas y avisos vigentes del SMN (formato CAP), con las localidades que quedan dentro de cada zona."""
     from concurrent.futures import ThreadPoolExecutor
@@ -857,7 +892,7 @@ def correccion(dias=30):
 def main():
     DATOS.mkdir(exist_ok=True)
     mal = 0
-    for nombre, f in (("smn", smn), ("aeropuertos", aeropuertos), ("rio", rio), ("satelite", satelite), ("rayos", rayos), ("modelo", modelo), ("alertas", alertas), ("camaras", camaras), ("correccion", correccion)):
+    for nombre, f in (("smn", smn), ("aeropuertos", aeropuertos), ("rio", rio), ("satelite", satelite), ("rayos", rayos), ("modelo", modelo), ("sismos", sismos), ("alertas", alertas), ("camaras", camaras), ("correccion", correccion)):
         try:
             datos = {"actualizado": dt.datetime.now(AR).isoformat(timespec="minutes"), **f()}
             (DATOS / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -865,7 +900,7 @@ def main():
         except Exception as e:  # noqa: BLE001
             mal += 1
             print(f"Falló {nombre}; queda el archivo anterior. {e}")
-    sys.exit(mal == 9)
+    sys.exit(mal == 10)
 
 
 if __name__ == "__main__":
