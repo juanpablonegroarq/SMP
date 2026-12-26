@@ -337,7 +337,7 @@ async function loadSmn() {
     const r = await fetch(LIVE + "/smn", { cache: "no-cache", signal: AbortSignal.timeout(6000) });
     if (!r.ok) throw Error("HTTP " + r.status);
     const { obs } = await r.json();
-    for (const e of smn.estaciones) { const o = obs[e.nombre] ?? obs[`${e.nombre} Airport (Islas Malvinas)`]; if (o && !(e.obs?.hora >= o.hora)) e.obs = o; }
+    for (const e of smn.estaciones) { const o = obs[e.nombre] ?? obs[`${e.nombre} Airport (Islas Malvinas)`] ?? obs[e.nombre.replace("de los", "De Los")]; if (o && !(e.obs?.hora >= o.hora)) e.obs = o; }
   } catch (e) { console.error(e); }
   if (data) render();
   drawZones(now);

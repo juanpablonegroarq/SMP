@@ -9,7 +9,7 @@ const AEROPUERTOS = {
   SADL: "La Plata", SAAJ: "Junín", SAAV: "Santa Fe", SAZM: "Mar del Plata", SAZT: "Tandil", SAZV: "Villa Gesell",
   SAZS: "Bariloche", SACO: "Córdoba", SAME: "Mendoza", SASA: "Salta", SANT: "Tucumán", SANC: "Catamarca",
   SARE: "Resistencia", SARC: "Corrientes", SAAP: "Paraná", SARF: "Formosa", SASJ: "Jujuy", SAZR: "Santa Rosa",
-  SANL: "La Rioja", SARP: "Posadas", SAZN: "Neuquén", SAVV: "Viedma", SANU: "San Juan", SAOU: "San Luis",
+  SANL: "La Rioja", SAAC: "Concordia", SAAG: "Gualeguaychú", SARL: "Paso de los Libres", SARP: "Posadas", SAZN: "Neuquén", SAVV: "Viedma", SANU: "San Juan", SAOU: "San Luis",
   SAWG: "Río Gallegos", SANE: "Santiago del Estero", SAWH: "Ushuaia", SAVT: "Trelew", SAWB: "Base Marambio", EGYP: "Mount Pleasant",
 };
 const hora = ms => new Date(ms - 3 * 36e5).toISOString().slice(0, 16);

@@ -61,8 +61,10 @@ SMN_ESTACIONES = [
     ("Catamarca", "CATAMARCA_AERO", -28.5833, -65.75),
     ("Córdoba", "CORDOBA_AERO", -31.2833, -64.2),
     ("Córdoba Observatorio", "CORDOBA_OBSERVATORIO", -31.4167, -64.1833),
+    ("Concordia", "CONCORDIA_AERO", -31.3, -58.0),
     ("Corrientes", "CORRIENTES_AERO", -27.4333, -58.75),
     ("Formosa", "FORMOSA_AERO", -26.2, -58.2167),
+    ("Gualeguaychú", "GUALEGUAYCHU_AERO", -33.0, -58.6),
     ("Jujuy", "JUJUY_AERO", -24.3833, -65.0833),
     ("Jujuy Universidad Nacional", "JUJUY_U_N", -24.1667, -65.3167),
     ("La Rioja", "LA_RIOJA_AERO", -29.3667, -66.7833),
@@ -70,6 +72,7 @@ SMN_ESTACIONES = [
     ("Mendoza Observatorio", "MENDOZA_OBSERVATORIO", -32.8833, -68.8667),
     ("Neuquén", "NEUQUEN_AERO", -38.95, -68.1333),
     ("Paraná", "PARANA_AERO", -31.7833, -60.4833),
+    ("Paso De Los Libres", "PASO_DE_LOS_LIBRES_AERO", -29.6833, -57.1333),
     ("Posadas", "POSADAS_AERO", -27.3833, -55.9667),
     ("Trelew", "TRELEW_AERO", -43.2, -65.2667),
     ("Resistencia", "RESISTENCIA_AERO", -27.4333, -59.0333),
@@ -86,7 +89,7 @@ SMN_ESTACIONES = [
     ("Mount Pleasant Airport (Islas Malvinas)", None, -51.8228, -58.4472),
 ]
 # Nombres largos del SMN, como se muestran en la app
-NOMBRES = {"Mount Pleasant Airport (Islas Malvinas)": "Mount Pleasant"}
+NOMBRES = {"Paso De Los Libres": "Paso de los Libres", "Mount Pleasant Airport (Islas Malvinas)": "Mount Pleasant"}
 # Escalas del INA: código, nombre, lat, lon, aguas bajas, alerta y evacuación (m, cero de cada escala)
 ESCALAS = [
     (52, "San Fernando", -34.4333, -58.55, 0.33, 3.0, 3.5),
@@ -498,7 +501,7 @@ AEROPUERTOS = {"SABE": "Aeroparque", "SAEZ": "Ezeiza", "SADP": "El Palomar", "SA
                "SAAJ": "Junín", "SAAV": "Santa Fe", "SAZM": "Mar del Plata", "SAZT": "Tandil", "SAZV": "Villa Gesell", "SAZS": "Bariloche",
                "SACO": "Córdoba", "SAME": "Mendoza", "SASA": "Salta", "SANT": "Tucumán", "SANC": "Catamarca", "SARE": "Resistencia",
                "SARC": "Corrientes", "SAAP": "Paraná", "SARF": "Formosa", "SASJ": "Jujuy", "SAZR": "Santa Rosa", "SANL": "La Rioja",
-               "SARP": "Posadas", "SAZN": "Neuquén", "SAVV": "Viedma", "SANU": "San Juan", "SAOU": "San Luis", "SAWG": "Río Gallegos",
+               "SAAC": "Concordia", "SAAG": "Gualeguaychú", "SARL": "Paso de los Libres", "SARP": "Posadas", "SAZN": "Neuquén", "SAVV": "Viedma", "SANU": "San Juan", "SAOU": "San Luis", "SAWG": "Río Gallegos",
                "SANE": "Santiago del Estero", "SAWH": "Ushuaia", "SAVT": "Trelew", "SAWB": "Base Marambio", "EGYP": "Mount Pleasant"}
 
 
@@ -581,6 +584,7 @@ HORARIAS = [
     ("RIO GALLEGOS AERO", -51.6, -69.3), ("SALTA AERO", -24.83, -65.47), ("SAN JUAN AERO", -31.57, -68.42),
     ("SAN LUIS AERO", -33.27, -66.35), ("SANTA ROSA AERO", -36.58, -64.27), ("SANTIAGO DEL ESTERO AERO", -27.75, -64.28),
     ("TUCUMAN AERO", -26.83, -65.1), ("USHUAIA AERO", -54.83, -68.3), ("VIEDMA AERO", -40.85, -63.0),
+    ("CONCORDIA AERO", -31.3, -58.0), ("GUALEGUAYCHU AERO", -33.0, -58.6), ("PASO DE LOS LIBRES AERO", -29.68, -57.13),
 ]
 
 
