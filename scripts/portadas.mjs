@@ -56,10 +56,11 @@ async function fresh(params) {
     } catch (e) { if (i == 3) throw e; await new Promise(r => setTimeout(r, 15000 * i)); }
   }
 }
-// Probabilidad más alta de las próximas 12 horas. Cada valor corresponde a la hora anterior.
+// Probabilidad de lluvia en las próximas 12 horas. Cada valor corresponde a la hora anterior.
 function chance(d) {
   const i = d.hourly.time.findIndex(t => t.slice(0, 13) >= d.current.time.slice(0, 13));
-  return Math.max(...d.hourly.precipitation_probability.slice(i + 1, i + 13).map(v => v ?? 0));
+  const f = Ajuste.firme(structuredClone(d), d.otros).hourly;
+  return f.prob12?.[i + 1] ?? Math.max(...d.hourly.precipitation_probability.slice(i + 1, i + 13).map(v => v ?? 0));
 }
 async function draw() {
   const browser = await chromium.launch(process.env.PLAYWRIGHT ? {} : { channel: "chrome" });
