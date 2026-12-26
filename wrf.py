@@ -1,5 +1,5 @@
 # Modelo del SMN (WRF, 4 km) en los aeropuertos: guarda lluvia prevista, lluvia informada y los otros modelos.
-import sys, json, io, csv, re, time, math, urllib.request, urllib.parse, datetime as dt
+import os, sys, json, io, csv, re, time, math, urllib.request, urllib.parse, datetime as dt
 sys.path.insert(0, "scripts")
 import recolectar as r, numpy as np
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
@@ -37,7 +37,8 @@ def abrir(c, h):
     return h5py.File(Rango(url(c, h), n), "r")
 def uno(a):
     c, h, idx = a
-    try: p = abrir(c, h)["PP"][0]
+    try:
+        with abrir(c, h) as f: p = f["PP"][0]
     except Exception as e: return c, h, None
     p = np.where(p > 1e10, np.nan, p); o = []
     for i, j in idx:
@@ -58,7 +59,7 @@ def mod(s):
     D = dict(zip(k, json.loads(r.bajar(r.PREVIOS + urllib.parse.urlencode(q, safe=",")))))
     return s, {x: {m: D[x]["hourly"].get(f"precipitation{s}_{m}") for m in MOD} | {"t0": D[x]["hourly"]["time"][0]} for x in k}
 if __name__ == "__main__":
-    t0 = time.time(); h = abrir(dt.datetime(fin.year, fin.month, fin.day), 12); la, lo = h["lat"][:], h["lon"][:]; idx = []
+    t0 = time.time(); h = abrir(dt.datetime(fin.year, fin.month, fin.day), 12); la, lo = h["lat"][:], h["lon"][:]; idx = []; h.close()
     for a, b in P.values():
         d = (la - a) ** 2 + ((lo - b) * math.cos(math.radians(a))) ** 2; idx.append(tuple(int(z) for z in np.unravel_index(d.argmin(), d.shape)))
     print(dict(zip(P, idx)))
@@ -71,4 +72,5 @@ if __name__ == "__main__":
     print("archivos", len(W), "faltan", mal, round(time.time() - t0))
     with ThreadPoolExecutor(3) as g: fm = g.submit(metar); D = dict(g.map(mod, ["", "_previous_day1"])); M = fm.result()
     import gzip
-    gzip.open("wrf.json.gz", "wt").write(json.dumps({"P": P, "W": W, "M": M, "D": D})); print({k: (len(v), sum(x > 0 for x in v.values())) for k, v in M.items()}, round(time.time() - t0))
+    with gzip.open("wrf.json.gz", "wt") as z: z.write(json.dumps({"P": P, "W": W, "M": M, "D": D}))
+    print({k: (len(v), sum(x > 0 for x in v.values())) for k, v in M.items()}, round(time.time() - t0)); sys.stdout.flush(); os._exit(0)
