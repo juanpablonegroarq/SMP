@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Baja los datos del SMN, del INA y del satélite GOES-19 y los deja en datos/smn.json, datos/rio.json, datos/satelite.json, datos/rayos.json y datos/alertas.json.
+"""Baja los datos del SMN, del INA y del satélite GOES-19 y los deja en datos/smn.json, datos/rio.json, datos/satelite.json, datos/rayos.json, datos/alertas.json y datos/aeropuertos.json.
 
 Hace falta porque esos servicios no están pensados para que un navegador los lea desde otra página.
 Si una fuente falla, se conserva su archivo anterior.
@@ -24,6 +24,7 @@ DATOS = pathlib.Path(__file__).resolve().parent.parent / "datos"
 AR = dt.timezone(dt.timedelta(hours=-3))
 SMN = "https://ssl.smn.gob.ar/dpd/zipopendata.php?dato="
 GOES = "https://noaa-goes19.s3.amazonaws.com/"
+METAR = "https://aviationweather.gov/api/data/metar?format=json&hours=2&ids="
 ALERTAS = "https://ssl.smn.gob.ar/CAP/AR.php"
 PREVIOS = "https://previous-runs-api.open-meteo.com/v1/forecast?"
 INA = "https://alerta.ina.gob.ar/pub/datos/"
@@ -426,6 +427,49 @@ def alertas():
     return {"alertas": sorted(lista, key=lambda a: (a["desde"], -a["nivel"])), **({"parcial": True} if faltan else {})}
 
 
+AEROPUERTOS = {"SABE": "Aeroparque", "SAEZ": "Ezeiza", "SADP": "El Palomar", "SADF": "San Fernando", "SADM": "Morón", "SADJ": "Mariano Moreno", "SADL": "La Plata",
+               "SAAJ": "Junín", "SAAV": "Santa Fe", "SAZM": "Mar del Plata", "SAZT": "Tandil", "SAZV": "Villa Gesell", "SAZS": "Bariloche"}
+
+
+def leer_metar(crudo):
+    """Estado del cielo y milímetros por hora aproximados del grado de lluvia de un informe METAR: el aeropuerto dice si es débil, moderada o fuerte."""
+    cuerpo = re.split(r"\s(?:RMK|TEMPO|BECMG|NOSIG)\b", crudo)[0].split()[2:]
+    cielo = next((t for k, t in (("OVC", "Cubierto"), ("BKN", "Nublado"), ("SCT", "Parcialmente nublado"), ("FEW", "Algo nublado")) if any(x.startswith(k) for x in cuerpo)), "Despejado")
+    agua, tormenta = 0, False
+    for x in cuerpo:
+        m = re.fullmatch(r"([+-]?)(MI|BC|PR|SH|TS|FZ)?((?:DZ|RA|SN|SG|PL|GR|GS)*)", x)
+        if not m or not (m[2] or m[3]):
+            continue
+        tormenta |= m[2] == "TS"
+        if "RA" in m[3]:
+            agua = max(agua, {"-": 1, "": 3, "+": 8}[m[1]])
+        elif "DZ" in m[3]:
+            agua = max(agua, 0.3)
+        elif "SN" in m[3]:
+            return f"{cielo} con nevada", 0
+    if agua:
+        cielo += " con tormenta y lluvia" if tormenta else " con lluvia" if agua >= 1 else " con llovizna"
+    elif tormenta:
+        cielo += " con tormenta sin precipitación"
+    elif re.search(r"\sRE\w*(?:RA|DZ)\b", crudo):
+        cielo += " con lluvia en la hora anterior"
+    return cielo, agua
+
+
+def aeropuertos():
+    ultimo = {}
+    for x in json.loads(bajar(METAR + ",".join(AEROPUERTOS))):
+        if x["icaoId"] in AEROPUERTOS and x["obsTime"] > ultimo.get(x["icaoId"], {"obsTime": 0})["obsTime"]:
+            ultimo[x["icaoId"]] = x
+    lista = []
+    for k, x in ultimo.items():
+        estado, agua = leer_metar(x["rawOb"].removeprefix("METAR ").removeprefix("SPECI ").replace(" COR ", " "))
+        lista.append({"nombre": AEROPUERTOS[k], "lat": x["lat"], "lon": x["lon"], "hora": dt.datetime.fromtimestamp(x["obsTime"], AR).strftime("%Y-%m-%dT%H:%M"), "estado": estado, "lluvia": agua})
+    if not lista:
+        raise RuntimeError("no llegó ningún informe")
+    return {"aeropuertos": lista}
+
+
 def camaras():
     """Cámaras activas de Windy cerca de las localidades. La clave va en la variable WINDY_KEY, nunca en el código."""
     archivo, clave = DATOS / "camaras.json", os.environ.get("WINDY_KEY", "").strip()
@@ -515,7 +559,7 @@ def correccion(dias=30):
 def main():
     DATOS.mkdir(exist_ok=True)
     mal = 0
-    for nombre, f in (("smn", smn), ("rio", rio), ("satelite", satelite), ("rayos", rayos), ("alertas", alertas), ("camaras", camaras), ("correccion", correccion)):
+    for nombre, f in (("smn", smn), ("aeropuertos", aeropuertos), ("rio", rio), ("satelite", satelite), ("rayos", rayos), ("alertas", alertas), ("camaras", camaras), ("correccion", correccion)):
         try:
             datos = {"actualizado": dt.datetime.now(AR).isoformat(timespec="minutes"), **f()}
             (DATOS / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -523,7 +567,7 @@ def main():
         except Exception as e:  # noqa: BLE001
             mal += 1
             print(f"Falló {nombre}; queda el archivo anterior. {e}")
-    sys.exit(mal == 7)
+    sys.exit(mal == 8)
 
 
 if __name__ == "__main__":

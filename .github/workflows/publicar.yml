@@ -15,7 +15,7 @@ jobs:
       - id: pages
         uses: actions/configure-pages@v6
       - name: Traer los últimos datos publicados, por si una fuente falla
-        run: for f in smn rio satelite camaras correccion alertas cap; do curl -sfL "${{ steps.pages.outputs.base_url }}/datos/$f.json" -o "datos/$f.json" || rm -f "datos/$f.json"; done
+        run: for f in smn aeropuertos rio satelite camaras correccion alertas cap; do curl -sfL "${{ steps.pages.outputs.base_url }}/datos/$f.json" -o "datos/$f.json" || rm -f "datos/$f.json"; done
       - run: |
           python3 -m pip install --quiet --break-system-packages h5py || true
           python3 scripts/recolectar.py || true

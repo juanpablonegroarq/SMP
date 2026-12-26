@@ -15,7 +15,7 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 let aqui = null; // La ubicación del celular, como una localidad más. No está en LOCALIDADES porque cambia en cada equipo.
 const find = id => id == "aqui" ? aqui : LOCALIDADES.find(l => l.id === id);
 const zones = [...new Set(LOCALIDADES.map(l => l.zona))];
-let cur, data, smn, sat, inmet, hours = [], days = [], req = 0, tick = 0, view = store.get("smp:vista") || "hora", dayAt = 0;
+let cur, data, smn, air, sat, inmet, hours = [], days = [], req = 0, tick = 0, view = store.get("smp:vista") || "hora", dayAt = 0;
 
 async function api(params) {
   const r = await fetch(API + "?" + new URLSearchParams({ timezone: TZ, ...params }), { signal: AbortSignal.timeout(15000) });
@@ -44,14 +44,16 @@ function nextRain(list) {
   }
 }
 // Nombre del tiempo de ahora: si llueve, con su grado según los milímetros de esta hora.
-const rainName = (w, h) => w.k == "lluvia" && w.t != "Lluvia helada" && h.c < 95 && h.mm >= .1 ? kind(h)[0] : w.t;
+// Milímetros con que se nombra la lluvia: los que informa un aeropuerto cercano para la hora actual o, si no, los del pronóstico.
+const amount = h => h.visto ?? h.mm;
+const rainName = (w, h) => w.k == "lluvia" && w.t != "Lluvia helada" && h.c < 95 && amount(h) >= .1 ? kind(h)[0] : w.t;
 function headline(h, raining) {
   const r = nextRain(h.slice(0, 24));
   return !r ? (raining ? "Más tarde, sin lluvia prevista." : "Sin lluvia prevista en las próximas 24 horas.") : r.i == 0 ? (raining ? "Sigue en las próximas horas." : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
 }
 // Cielo animado de la portada, con el tiempo de ahora.
 function scene(c, k, seen, D, d0) {
-  const mm = hours[0].mm ?? 0, code = Ajuste.ahora(c.weather_code, seen, Rayos.cerca(cur), mm, measured(cur)), min = t => +t.slice(11, 13) * 60 + +t.slice(14, 16), a = min(D.sunrise[d0]), b = min(D.sunset[d0]), m = min(c.time);
+  const mm = amount(hours[0]) ?? 0, code = Ajuste.ahora(c.weather_code, seen, Rayos.cerca(cur), hours[0].mm ?? 0, measured(cur)), min = t => +t.slice(11, 13) * 60 + +t.slice(14, 16), a = min(D.sunrise[d0]), b = min(D.sunset[d0]), m = min(c.time);
   const hora = c.is_day ? (m - a) / (b - a) : ((m - b + 1440) % 1440) / (1440 - b + a);
   const cielo = ["lluvia", "nieve", "rayo", "niebla"].includes(k) ? k : code < 2 ? "sol" : "nube";
   const tipo = { "Nubes altas": "Cirrus", "Nubes medias": "Altocumulus", "Nubes bajas": "Stratocumulus" }[seen?.tipo?.nombre] || seen?.tipo?.nombre || (code == 3 ? "Stratocumulus" : "Cumulus");
@@ -74,6 +76,9 @@ function render() {
   // Si el satélite ve el cielo despejado o solo cirrus, la lluvia débil prevista para esta hora no se muestra.
   const w = wx(Ajuste.ahora(c.weather_code, seen, Rayos.cerca(cur), hours[0]?.mm, measured(cur)));
   if (Ajuste.seco(seen) && hours[0]?.c > 50 && !(hours[0].mm >= 1)) Object.assign(hours[0], { c: Ajuste.ahora(0, seen), mm: 0 });
+  // Si llueve, el grado de esta hora es el que informa el aeropuerto más cercano.
+  const obs = airRain(cur);
+  if (obs && ["lluvia", "rayo"].includes(w.k) && hours[0]) hours[0].visto = obs.lluvia;
   const d0 = D.time.indexOf(nowKey.slice(0, 10));
   if (!hours.length || d0 < 0) return false;
   $("hero").className = { lluvia: "agua", nieve: "gris", rayo: "agua", nube: "gris", niebla: "gris" }[w.k] || (c.is_day ? "" : "noche");
@@ -94,10 +99,18 @@ const km = e => Math.hypot(e.lat - cur.lat, (e.lon - cur.lon) * Math.cos(cur.lat
 // Estado del cielo que midió el SMN hace menos de 75 minutos a menos de 15 km.
 const measured = l => {
   const d = e => Math.hypot(e.lat - l.lat, (e.lon - l.lon) * Math.cos(l.lat * Math.PI / 180)) * 111;
-  const cerca = (smn?.estaciones ?? []).filter(e => e.obs?.estado && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 75 * 6e4 && d(e) <= 25).sort((a, b) => d(a) - d(b)), e = cerca[0];
+  // Se suman los informes de los aeropuertos; si hay dos del mismo lugar, vale el más nuevo.
+  const todas = [...(smn?.estaciones ?? []), ...(air?.aeropuertos ?? []).map(a => ({ lat: a.lat, lon: a.lon, obs: a }))].filter(e => e.obs?.estado);
+  const cerca = todas.filter(e => !todas.some(x => x.obs.hora > e.obs.hora && Math.hypot(x.lat - e.lat, x.lon - e.lon) < .04) && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 75 * 6e4 && d(e) <= 25).sort((a, b) => d(a) - d(b)), e = cerca[0];
   if (!e || d(e) > 15) return;
   // Si la más cercana no informa lluvia pero otra a menos de 25 km sí, no alcanza para decir que no llueve.
   return !Ajuste.llueve(e.obs.estado) && cerca.some(x => Ajuste.llueve(x.obs.estado)) ? undefined : e.obs.estado;
+};
+// Lluvia que informa el aeropuerto más cercano, a menos de 15 km y hace menos de una hora, con los milímetros por hora de su grado.
+const airRain = l => {
+  const d = a => Math.hypot(a.lat - l.lat, (a.lon - l.lon) * Math.cos(l.lat * Math.PI / 180)) * 111;
+  const a = (air?.aeropuertos ?? []).filter(a => d(a) <= 15 && Date.now() - Date.parse(a.hora + ":00-03:00") < 60 * 6e4).sort((a, b) => d(a) - d(b))[0];
+  return a?.lluvia > 0 ? a : null;
 };
 const nearest = list => list.filter(e => km(e) <= 100).sort((a, b) => km(a) - km(b))[0];
 
@@ -137,7 +150,7 @@ function rain(e) {
   const seen = e && km(e) <= 25 && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 1.5 * 36e5 && /lluvia|llovizna|tormenta|chaparr/i.test(e.obs.estado) && !/hora anterior/i.test(e.obs.estado);
   const cerca = ray?.edad < 45 && ray.n25 > 1;
   $("aviso").className = cerca || seen || falling || r?.sure && r.i < 6 ? "si" : "";
-  $("aviso").textContent = cerca ? `Rayos a ${n(Math.max(1, ray.km))} km de ${cur.nombre} a las ${ray.hora}. Si escuchás truenos, entrá a un lugar cerrado.` : seen ? `Llueve: el SMN lo midió en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}.` : falling ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el pronóstico.` : r ? `${r.text} en ${cur.nombre} ${r.i ? r.at : "en esta hora"} (${n(r.p)} %). Mirá el radar.` : `El pronóstico no da lluvia en ${cur.nombre} en las próximas 12 horas. Mirá el radar por si ya se acerca.`;
+  $("aviso").textContent = cerca ? `Rayos a ${n(Math.max(1, ray.km))} km de ${cur.nombre} a las ${ray.hora}. Si escuchás truenos, entrá a un lugar cerrado.` : falling && hours[0]?.visto ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el informe de ${airRain(cur).nombre} de las ${airRain(cur).hora.slice(11)}.` : seen ? `Llueve: el SMN lo midió en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}.` : falling ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el pronóstico.` : r ? `${r.text} en ${cur.nombre} ${r.i ? r.at : "en esta hora"} (${n(r.p)} %). Mirá el radar.` : `El pronóstico no da lluvia en ${cur.nombre} en las próximas 12 horas. Mirá el radar por si ya se acerca.`;
 }
 // Viento que empuja el agua: del este al sur la hace subir; del oeste al norte, bajar.
 function wind() {
@@ -172,10 +185,10 @@ const grade = (list, v) => list.findLastIndex(x => (v ?? 0) >= x[0]);
 function kind(h) {
   if (wx(h.c).k == "nieve") return h.mm >= .1 ? ["Nieve", "var(--nv)"] : null;
   const storm = h.c >= 95;
-  if (!storm && !(h.mm >= .1)) return null;
-  if (h.g >= 75 || storm && h.mm >= 15) return ["Temporal", "var(--t4)"];
+  if (!storm && !(amount(h) >= .1)) return null;
+  if (h.g >= 75 || storm && amount(h) >= 15) return ["Temporal", "var(--t4)"];
   const list = storm ? STORM : RAIN;
-  return list[grade(list, h.mm)].slice(1);
+  return list[grade(list, amount(h))].slice(1);
 }
 // Color de cada temperatura: celeste bajo cero y, desde 0°, de verde muy claro a bordó (40° o más), con los tonos intermedios. También da el color del número.
 const TEMPS = [[-5, "#6cc3f5"], [-1, "#d2f0ff"], [0, "#dcf8c6"], [5, "#dcf8c6"], [12, "#4fbf4a"], [18, "#ffdc32"], [24, "#ff9628"], [30, "#e62d1e"], [35, "#a01014"], [40, "#5a0a20"]];
@@ -303,6 +316,7 @@ function locate(silent) {
   }, { maximumAge: 5 * 60e3, timeout: 15000 });
 }
 async function loadSmn() {
+  try { const r = await fetch("datos/aeropuertos.json", { cache: "no-cache" }); if (r.ok) air = await r.json(); } catch (e) { console.error(e); }
   try { const r = await fetch("datos/correccion.json", { cache: "no-cache" }); if (r.ok) corr = await r.json(); } catch (e) { console.error(e); }
   try { const r = await fetch("datos/smn.json", { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); smn = await r.json(); } catch (e) { console.error(e); return; }
   if (data) render();
