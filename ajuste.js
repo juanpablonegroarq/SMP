@@ -145,13 +145,15 @@
   // Código del tiempo de ahora. Con otras nubes, la lluvia del pronóstico queda.
   // Los rayos detectados hace menos de 45 minutos deciden si hay tormenta: con rayos encima, sí; sin ninguno a 50 km, es solo lluvia.
   // Una lluvia de menos de 2 mm por hora se descarta si la estación del SMN más cercana acaba de informar que no llueve.
+  // Si informó lluvia en la hora anterior, no se descarta: los chaparrones van y vienen. Y si informa lluvia, se muestra aunque el pronóstico no la dé.
   const llueve = estado => /lluvia|llovizna|tormenta|chaparr|nev|graniz/i.test(estado) && !/hora anterior/i.test(estado);
   function ahora(codigo, v, rayos, mm, estado) {
     if (rayos?.edad < 45 && codigo != null) {
       if (rayos.n10 > 1 && !(v?.nubes <= 10)) return Math.max(codigo, 95);
       if (codigo >= 95 && !rayos.n50) codigo = !(mm >= .5) ? 51 : mm < 2 ? 61 : mm < 5 ? 63 : 65;
     }
-    if (!(v?.nubes <= 10) && codigo > 50 && codigo < 95 && !(mm >= 2) && estado && !llueve(estado)) return /despejado/i.test(estado) ? 0 : /algo|liger/i.test(estado) ? 1 : /parcial/i.test(estado) ? 2 : 3;
+    if (!(v?.nubes <= 10) && codigo > 50 && codigo < 95 && !(mm >= 2) && estado && !llueve(estado) && !/hora anterior/i.test(estado)) return /despejado/i.test(estado) ? 0 : /algo|liger/i.test(estado) ? 1 : /parcial/i.test(estado) ? 2 : 3;
+    if (!(v?.nubes <= 10) && codigo != null && codigo <= 48 && estado && llueve(estado) && !/sin precip/i.test(estado)) return /nev/i.test(estado) ? 71 : /lluvia|tormenta|chaparr/i.test(estado) ? 61 : 51;
     if (!v || codigo == null || codigo == 45 || codigo == 48) return codigo;
     if (v.nubes <= 10) return v.nubes ? 1 : 0;
     if (codigo >= 95) return codigo;
@@ -159,5 +161,5 @@
     if (codigo > 3) return codigo;
     return v.nubes < 80 ? 2 : v.tipo?.fina === false ? 3 : Math.max(codigo, 2);
   }
-  root.Ajuste = { MODELOS, firme, temperatura, actual, visto, ahora, seco, cielo };
+  root.Ajuste = { MODELOS, firme, temperatura, actual, visto, ahora, seco, llueve, cielo };
 })(globalThis);

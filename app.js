@@ -92,7 +92,13 @@ const dayName = (d, k) => k == 0 ? "Hoy" : k == 1 ? "Mañana" : new Date(d.t + "
 const km = e => Math.hypot(e.lat - cur.lat, (e.lon - cur.lon) * Math.cos(cur.lat * Math.PI / 180)) * 111;
 // Estación más cercana, hasta 100 km: más lejos no representa a la localidad.
 // Estado del cielo que midió el SMN hace menos de 75 minutos a menos de 15 km.
-const measured = l => { const d = e => Math.hypot(e.lat - l.lat, (e.lon - l.lon) * Math.cos(l.lat * Math.PI / 180)) * 111; return smn?.estaciones.filter(e => e.obs?.estado && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 75 * 6e4 && d(e) <= 15).sort((a, b) => d(a) - d(b))[0]?.obs.estado; };
+const measured = l => {
+  const d = e => Math.hypot(e.lat - l.lat, (e.lon - l.lon) * Math.cos(l.lat * Math.PI / 180)) * 111;
+  const cerca = (smn?.estaciones ?? []).filter(e => e.obs?.estado && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 75 * 6e4 && d(e) <= 25).sort((a, b) => d(a) - d(b)), e = cerca[0];
+  if (!e || d(e) > 15) return;
+  // Si la más cercana no informa lluvia pero otra a menos de 25 km sí, no alcanza para decir que no llueve.
+  return !Ajuste.llueve(e.obs.estado) && cerca.some(x => Ajuste.llueve(x.obs.estado)) ? undefined : e.obs.estado;
+};
 const nearest = list => list.filter(e => km(e) <= 100).sort((a, b) => km(a) - km(b))[0];
 
 function showView() {
