@@ -315,8 +315,18 @@ function locate(silent) {
     say(e.code == 1 ? "SMP no tiene permiso para usar tu ubicación. Podés darlo en los ajustes del navegador o elegir una localidad del listado." : "No se pudo obtener tu ubicación. Probá de nuevo o elegí una localidad del listado.");
   }, { maximumAge: 5 * 60e3, timeout: 15000 });
 }
+// Informes de los aeropuertos: primero del servicio en vivo (cloudflare/worker.js), si está configurado; si falla, del archivo publicado.
+const LIVE = "";
+async function loadAir() {
+  for (const url of [LIVE, "datos/aeropuertos.json"]) if (url) try {
+    const r = await fetch(url, { cache: "no-cache", signal: AbortSignal.timeout(6000) });
+    if (!r.ok) throw Error("HTTP " + r.status);
+    air = await r.json();
+    return;
+  } catch (e) { console.error(e); }
+}
 async function loadSmn() {
-  try { const r = await fetch("datos/aeropuertos.json", { cache: "no-cache" }); if (r.ok) air = await r.json(); } catch (e) { console.error(e); }
+  await loadAir();
   try { const r = await fetch("datos/correccion.json", { cache: "no-cache" }); if (r.ok) corr = await r.json(); } catch (e) { console.error(e); }
   try { const r = await fetch("datos/smn.json", { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); smn = await r.json(); } catch (e) { console.error(e); return; }
   if (data) render();
