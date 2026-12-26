@@ -325,7 +325,7 @@ def rayos():
                 return [float(x) for x in d[:] * float(d.attrs.get("scale_factor", [1])[0]) + float(d.attrs.get("add_offset", [0])[0])]
 
             for la, lo, calidad in zip(valores("flash_lat"), valores("flash_lon"), f["flash_quality_flag"][:]):
-                if calidad == 0 and -45 < la < 0 and any(math.hypot(la - a, (lo - b) * c) * 111.2 < 150 for a, b, c in puntos):
+                if calidad == 0 and -45 < la < 0 and any(math.hypot(la - a, (lo - b) * c) * 111.2 < 210 for a, b, c in puntos):
                     # Se agrupan los rayos cercanos: el sensor ubica cada uno con unos 10 km de margen.
                     lugar = (round(la * 25) * 4, round(lo * 25) * 4, minutos // 5 * 5)
                     celdas[lugar] = celdas.get(lugar, 0) + 1
