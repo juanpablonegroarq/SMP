@@ -3,7 +3,7 @@
 (root => {
   const canvas = document.getElementById("scene"), hero = document.getElementById("hero"), g = canvas.getContext("2d");
   const quieto = matchMedia("(prefers-reduced-motion: reduce)");
-  let s = null, W = 0, H = 0, capas = [], gotas = [], estrellas = [], mascara, rayo = null, proximo = 0, visible = true, cuadro = 0, antes = 0, t = 0;
+  let s = null, W = 0, H = 0, capas = [], gotas = [], estrellas = [], mascara, anillo = { x: 0, y: 0, r: 0 }, rayo = null, proximo = 0, visible = true, cuadro = 0, antes = 0, t = 0;
 
   const azar = semilla => () => { semilla = semilla + 0x6d2b79f5 | 0; let x = Math.imul(semilla ^ semilla >>> 15, 1 | semilla); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
   const paso = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
@@ -106,13 +106,21 @@
       im.data[(j * mascara.width + i) * 4 + 3] = 255 * (1 - paso(0, 110, lejos));
     }
     m.putImageData(im, 0, 0);
+    const b = document.getElementById("disc").getBoundingClientRect();
+    anillo = { x: b.left - r.left + b.width / 2, y: b.top - r.top + b.height / 2, r: b.width / 2 };
   }
   function sembrar() {
     const rnd = azar(3), area = W * H / 330000, n = Math.round(area * ({ lluvia: [50, 115, 200, 310, 440], rayo: [120, 180, 260, 350, 450], nieve: [70, 110, 160, 220, 280] }[s.cielo]?.[s.fuerza] || 0));
     gotas = Array.from({ length: Math.min(n, 1200) }, () => ({ x: rnd(), y: rnd(), z: .5 + rnd() * .5, f: rnd() * 6.28 }));
     estrellas = s.luz < .5 && ["sol", "nube"].includes(s.cielo) ? Array.from({ length: Math.round(90 * area * (1 - s.luz * 1.8) * (1 - Math.min(s.nubes, 90) / 100)) }, () => ({ x: rnd(), y: rnd(), r: .5 + rnd() * 1.1, f: rnd() * 6.28 })) : [];
   }
-  const solX = () => W * (.88 - .76 * s.hora), solY = () => H - 70 - 30 * Math.sin(Math.PI * s.hora) + 25 * s.tibio;
+  // El sol y la luna cruzan de derecha a izquierda. Si quedan detrás del anillo, se corren hacia el costado más cercano.
+  const solX = () => {
+    const x = W * (.88 - .76 * s.hora), libre = anillo.r + 55, dy = solY() - anillo.y;
+    if (!anillo.r || Math.hypot(x - anillo.x, dy) >= libre) return x;
+    const dx = Math.sqrt(libre * libre - dy * dy);
+    return x >= anillo.x && anillo.x + dx < W - 40 ? anillo.x + dx : anillo.x - dx;
+  }, solY = () => H - 70 - 30 * Math.sin(Math.PI * s.hora) + 25 * s.tibio;
   // Sol sobreexpuesto, como en una foto: centro blanco, resplandor que se apaga de a poco y destellos finos e irregulares.
   // Con el sol en el horizonte (k = 1) el disco se distingue mejor y la luz es naranja.
   const soles = new Map();
