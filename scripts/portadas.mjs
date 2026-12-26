@@ -9,7 +9,7 @@ await import("../ajuste.js");
 const site = process.argv[2], SITE = "https://juanpablonegroarq.github.io/SMP/", out = path.join(site, "og");
 const places = new Function(fs.readFileSync(path.join(site, "localidades.js"), "utf8") + ";return LOCALIDADES")();
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml" };
-const CSS = `body>*:not(#hero),#loc,#sbox,#chapa{display:none!important}
+const CSS = `body>*:not(#hero),#loc,#sbox,#chapa,#altura{display:none!important}
 #hero{height:630px}#hero .in{position:static;max-width:none;padding:0}
 .top h1{position:absolute;z-index:2;left:70px;top:36px}.top img{width:176px;height:176px}
 #now{display:block;margin:0;text-align:left}#now>div:last-child{position:absolute;z-index:2;left:70px;top:230px;width:560px}

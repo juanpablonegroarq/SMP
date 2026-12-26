@@ -95,10 +95,28 @@ ESCALAS = [
     (85, "Buenos Aires", -34.5611, -58.3993, 0.21, 3.3, 3.9),
     (86, "La Plata", -34.8242, -57.8735, 0.3, 2.5, 2.8),
 ]
-# Escalas de otros ríos, con una medición por día y pronóstico semanal: igual que arriba, más el nombre del río
+# Escalas de otros ríos, con una medición por día y, en algunas, pronóstico semanal: igual que arriba, más el nombre del río
 ESCALAS_DIARIAS = [
+    (14, "Posadas", -27.3667, -55.8833, 9.8, 11.0, 12.0, "Paraná"),
+    (19, "Corrientes", -27.4614, -58.8411, 1.83, 6.5, 7.0, "Paraná"),
+    (20, "Barranqueras", -27.4833, -58.9333, 1.93, 6.0, 6.5, "Paraná"),
+    (29, "Paraná", -31.7181, -60.5189, 1.61, 4.7, 5.0, "Paraná"),
     (30, "Santa Fe", -31.6515, -60.7002, 2.0, 5.3, 5.7, "Paraná"),
+    (57, "Formosa", -26.1833, -58.1753, 1.6, 7.8, 8.3, "Paraguay"),
+    (68, "Santo Tomé", -28.55, -56.03, 1.32, 11.5, 12.5, "Uruguay"),
+    (72, "Paso de los Libres", -29.72, -57.08, 0.9, 7.5, 8.5, "Uruguay"),
+    (74, "Monte Caseros", -30.25, -57.63, 0.8, 7.5, 8.5, "Uruguay"),
+    (79, "Concordia", -31.4, -58.02, 0.88, 11.0, 12.5, "Uruguay"),
+    (80, "Colón", -32.23, -58.12, 0.9, 7.1, 7.9, "Uruguay"),
+    (81, "Concepción del Uruguay", -32.48, -58.23, 0.8, 5.3, 6.3, "Uruguay"),
 ]
+# Escalas de otros ríos donde llega la marea: medición por hora o por día y pronóstico por hora, como en el Río de la Plata
+ESCALAS_MAREA = [
+    (5907, "Zárate", -34.1, -59.01, 0.3, 2.0, 2.2, "Paraná de las Palmas"),
+    (42, "Escobar", -34.3, -58.73, 0.2, 3.0, 3.5, "Paraná de las Palmas"),
+]
+# Donde hay un sensor que mide cada hora en la misma escala, sus alturas reemplazan a la medición diaria: Paraná, en el túnel subfluvial.
+SENSORES = {29: 5901}
 
 
 def bajar(url, cabeceras=None, intentos=3):
@@ -190,6 +208,8 @@ def agrupar(filas):
 
 
 def rio():
+    from concurrent.futures import ThreadPoolExecutor
+
     hoy = dt.datetime.now(AR).date()
     dia = lambda n: (hoy + dt.timedelta(days=n)).isoformat()  # noqa: E731
     diarias = {e[0] for e in ESCALAS_DIARIAS}
@@ -198,22 +218,38 @@ def rio():
         cod, emitido = s.get("sitecode"), s.get("forecastdate") or ""
         if emitido[:10] >= dia(-10 if cod in diarias else -2) and emitido > vigentes.get(cod, {}).get("forecastdate", ""):
             vigentes[cod] = s
-    escalas, fallas = [], []
-    for cod, nombre, lat, lon, bajas, alerta, evacuacion, *otro in ESCALAS + ESCALAS_DIARIAS:
+
+    def leer(escala):
+        cod, nombre, lat, lon, bajas, alerta, evacuacion, *otro = escala
+        lento = cod in diarias
+        obs = [[t, v[-1]] for t, v in agrupar(ina("datos", timeStart=dia(-10 if otro else -4), timeEnd=dia(1), siteCode=SENSORES.get(cod, cod), varId=2))]
+        if otro and len(obs) > 100:
+            # Diez días por hora: alcanza con una altura cada 3 horas, más las últimas.
+            obs = [x for x in obs[:-3] if int(x[0][11:13]) % 3 == 0] + obs[-3:]
+        elif not otro:
+            # En el Río de la Plata, el último día. Si no hay nada, la última altura medida.
+            obs = [x for x in obs if x[0] >= dia(-1)] or obs[-1:]
+        e = {"nombre": nombre, "lat": lat, "lon": lon, "bajas": bajas, "alerta": alerta, "evacuacion": evacuacion, "obs": obs}
+        if otro:
+            e["rio"] = otro[0]
+            if not lento:
+                e["marea"] = True
+        s = vigentes.get(cod)
+        if s:
+            puntos = agrupar(ina("datosProno", siteCode=cod, varId=2, calId=s["calid"], corId=s["corid"], timeStart=dia(0), timeEnd=dia(20 if lento else 5)))
+            e["emitido"] = s["forecastdate"][:16]
+            e["prono"] = [[t, round(statistics.median(v), 2), round(min(v), 2), round(max(v), 2)] for t, v in puntos]
+        return e
+
+    def probar(escala):
         try:
-            obs = [[t, v[-1]] for t, v in agrupar(ina("datos", timeStart=dia(-10 if otro else -1), timeEnd=dia(1), siteCode=cod, varId=2))]
-            e = {"nombre": nombre, "lat": lat, "lon": lon, "bajas": bajas, "alerta": alerta, "evacuacion": evacuacion, "obs": obs}
-            if otro:
-                e["rio"] = otro[0]
-            s = vigentes.get(cod)
-            if s:
-                puntos = agrupar(ina("datosProno", siteCode=cod, varId=2, calId=s["calid"], corId=s["corid"], timeStart=dia(0), timeEnd=dia(20 if otro else 5)))
-                e["emitido"] = s["forecastdate"][:16]
-                e["prono"] = [[t, round(statistics.median(v), 2), round(min(v), 2), round(max(v), 2)] for t, v in puntos]
-            escalas.append(e)
+            return leer(escala), None
         except Exception as ex:  # noqa: BLE001
-            fallas.append(f"{nombre}: {ex}")
-        time.sleep(0.3)
+            return None, f"{escala[1]}: {ex}"
+
+    with ThreadPoolExecutor(4) as grupo:
+        leidas = list(grupo.map(probar, ESCALAS + ESCALAS_DIARIAS + ESCALAS_MAREA))
+    escalas, fallas = [e for e, _ in leidas if e], [f for _, f in leidas if f]
     if fallas:
         print("Escalas con error:", "; ".join(fallas))
     if not any(e["obs"] or e.get("prono") for e in escalas):
