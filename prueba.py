@@ -40,19 +40,29 @@ def salto(n, a, t): return media(lambda u: med[n, u] - med[a, u] if (n, u) in me
 def prev(n, t):
     s = sesgo(n, t); return None if s is None or (n, t) not in P else P[n, t] - s
 apaga = lambda h: math.exp(-max(0, h - 2) / 3)
-for n, aires in OBJ.items():
-    for a in aires:
-        for N in (1, 2, 3, 4, 6):
-            E = {k: [] for k in ("solo pronóstico", "como hoy", "aeropuerto directo", "aeropuerto + salto", "diferencia del aeropuerto", "mitad y mitad", "0.7 dif")}
+km = lambda a, b: math.hypot(S[a][0] - S[b][0], (S[a][1] - S[b][1]) * math.cos(math.radians(S[a][0]))) * 111.2
+GR = {"BUENOS AIRES OBSERVATORIO": [["AEROPARQUE AERO"], ["AEROPARQUE AERO", "SAN FERNANDO AERO"], ["AEROPARQUE AERO", "EL PALOMAR AERO"], ["AEROPARQUE AERO", "EL PALOMAR AERO", "SAN FERNANDO AERO", "EZEIZA AERO"]], "CORDOBA OBSERVATORIO": [["CORDOBA AERO"]], "MENDOZA OBSERVATORIO": [["MENDOZA AERO"]], "MORON AERO": [["EL PALOMAR AERO"], ["EL PALOMAR AERO", "EZEIZA AERO"]]}
+for n, grupos in GR.items():
+    for g in grupos:
+        for N in (0, 1, 2, 3, 4, 6, 9):
+            E = {}
             for t in horas:
                 if dia[t] < 30: continue
-                u, p = hh(t, -N), prev(n, t)
-                pu, pa = prev(n, u), prev(a, t)
-                s = salto(n, a, t)
-                if None in (p, pu, pa, s) or (n, t) not in med or (n, u) not in med or (a, t) not in med: continue
-                y, A = med[n, t], round(med[a, t])  # el METAR redondea a grados enteros
-                hoy = p + max(-6, min(6, med[n, u] - pu)) * (apaga(N) if N <= 4 else 0); dif = A - pa
-                v = {"solo pronóstico": p, "como hoy": hoy, "aeropuerto directo": A, "aeropuerto + salto": A + s, "diferencia del aeropuerto": p + dif, "mitad y mitad": (hoy + p + dif) / 2, "0.7 dif": p + .7 * dif}
-                for k, x in v.items(): E[k].append(abs(x - y))
-            c = len(E["como hoy"])
-            print(f"{n[:22]} <- {a[:16]} atraso {N} h n={c}", " | ".join(f"{k} {sum(e)/c:.2f}" for k, e in E.items()) if c else "")
+                p = prev(n, t); sa = [salto(n, a, t) for a in g]
+                if p is None or None in sa or (n, t) not in med or any((a, t) not in med for a in g): continue
+                air = sum(round(med[a, t]) + s for a, s in zip(g, sa)) / len(g)
+                hoy = p
+                if N:
+                    u = hh(t, -N); pu = prev(n, u)
+                    if pu is None or (n, u) not in med: continue
+                    hoy = p + max(-6, min(6, med[n, u] - pu)) * apaga(N)
+                    # salto medido en la última hora en que hubo las dos mediciones
+                    su = [salto(n, a, u) for a in g]
+                    if None in su or any((a, u) not in med for a in g): continue
+                    vivo = sum(round(med[a, t]) + s + .5 * (med[n, u] - round(med[a, u]) - x) for a, s, x in zip(g, sa, su)) / len(g)
+                else: vivo = air
+                v = {"hoy": hoy, "aire": air, "aire vivo": vivo}
+                for w in (.4, .5, .6, .7, .8): v[f"w{w}"] = hoy + w * (air - hoy); v[f"v{w}"] = hoy + w * (vivo - hoy)
+                for k, x in v.items(): E.setdefault(k, []).append(abs(x - med[n, t]))
+            c = len(E.get("hoy", []))
+            if c: print(f"{n[:12]} <- {'+'.join(a[:9] for a in g)} atraso {N} n={c}", " ".join(f"{k}={sum(e)/c:.2f}" for k, e in E.items()))
