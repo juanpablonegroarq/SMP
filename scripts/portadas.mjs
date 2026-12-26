@@ -24,7 +24,14 @@ const SAVED = "datos/pronostico.json";
 async function forecast(params) {
   let all;
   try {
+    // Con actualizaciones seguidas, el pronóstico publicado hace menos de 35 minutos se vuelve a usar, para no agotar el límite de Open-Meteo.
+    const recent = await fetch(SITE + SAVED).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (recent?.length == places.length && recent.every((d, k) => d.lugar == places[k].id && d.otros) && Date.now() - recent[0].bajado < 35 * 6e4) {
+      fs.writeFileSync(path.join(site, SAVED), JSON.stringify(recent));
+      return recent;
+    }
     all = await fresh(params);
+    all.forEach((d, k) => { d.lugar = places[k].id; d.bajado = Date.now(); });
     // Los otros modelos, para confirmar la lluvia; si fallan, la portada sale con el pronóstico principal.
     const extra = await fresh({ forecast_days: params.get("forecast_days"), timezone: params.get("timezone"), hourly: "precipitation,temperature_2m", models: Ajuste.MODELOS.join() }).catch(() => null);
     if (extra) all.forEach((d, k) => { d.otros = { hourly: extra[k].hourly }; });
