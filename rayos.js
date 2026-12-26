@@ -2,9 +2,11 @@
 const Rayos = (() => {
   const $ = id => document.getElementById(id), rad = Math.PI / 180, PUNTOS = ["norte", "noreste", "este", "sudeste", "sur", "sudoeste", "oeste", "noroeste"];
   let place, data;
+  // El sensor cubre hasta unos 53 grados del punto que tiene debajo el satélite (0°, 75,2° O): Ushuaia, Malvinas y la Antártida quedan afuera.
+  const ve = p => Math.cos(p.lat * rad) * Math.cos((p.lon + 75.2) * rad) > Math.cos(53 * rad);
   // Resumen de la última media hora: cantidades, el más cercano y si la tormenta se acerca. Vale 75 minutos.
   function cerca(p = place, now = Date.now()) {
-    const edad = data && p ? (now - Date.parse(data.hora + ":00-03:00")) / 6e4 : 1 / 0;
+    const edad = data && p && ve(p) ? (now - Date.parse(data.hora + ":00-03:00")) / 6e4 : 1 / 0;
     if (!(edad < 75)) return null;
     const cos = Math.cos(p.lat * rad), list = [];
     for (const [la, lo, min, n] of data.rayos) { const y = (la / 100 - p.lat) * 111.2, x = (lo / 100 - p.lon) * 111.2 * cos, km = Math.hypot(x, y); if (km <= 200) list.push({ x, y, km, min, n }); }
@@ -31,6 +33,7 @@ const Rayos = (() => {
   function render() {
     const c = cerca(), R = alcance();
     $("ray").hidden = false;
+    if (!ve(place)) { $("ray-t").textContent = "El satélite que detecta los rayos no llega a cubrir este lugar."; $("ray-m").innerHTML = ""; return; }
     if (!c || !R) { $("ray-t").textContent = R ? "No tengo datos recientes de rayos." : "No tengo datos de rayos para este lugar."; $("ray-m").innerHTML = ""; return; }
     const hasta = `en la media hora hasta las ${c.hora}`, cual = `a ${n(Math.max(1, c.km))} km hacia el ${c.hacia}.${c.rumbo ? ` La tormenta ${c.rumbo}.` : ""}`;
     $("ray-t").textContent = c.n100 ? `${c.n100 == 1 ? "Un rayo" : `${n(c.n100)} rayos`} a menos de 100 km ${hasta}. El más cercano, ${cual}` : c.km <= R ? `Sin rayos a menos de 100 km ${hasta}. El más cercano cayó ${cual}` : `Sin rayos a menos de ${R} km ${hasta}.`;

@@ -41,8 +41,8 @@
   }, ANTES = [3, 27, 75, 123];
   function probabilidad(d, O, ahora = Date.now()) {
     const H = d.hourly;
-    // Solo donde se comprobó: centro y este de la Argentina. En el resto queda la de Open-Meteo.
-    if (!O || !H.precipitation || !H.precipitation_probability || !(d.latitude < -28 && d.latitude > -40 && d.longitude > -66)) return;
+    // Solo donde se comprobó: la llanura pampeana. En el resto queda la de Open-Meteo.
+    if (!O || !H.precipitation || !H.precipitation_probability || !(d.latitude < -29 && d.latitude > -40 && d.longitude > -65)) return;
     const at = new Map(O.time.map((t, k) => [t, k])), modelos = [H.precipitation, ...MODELOS.map(m => H.time.map(t => O["precipitation_" + m]?.[at.get(t)]))].map(l => [...l]);
     const calcular = (i, n) => {
       let cuantos = 0, mojados = 0, mm = 0;
@@ -65,17 +65,24 @@
   const km = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180)) * 111.2;
   // La corrección de una estación vale entera hasta 3 km y se apaga a los 12: más lejos no mejoró el pronóstico de otras estaciones.
   const peso = k => Math.max(0, Math.min(1, (12 - k) / 9));
+  // En CABA la referencia es el observatorio del SMN en Villa Ortúzar ("Buenos Aires"): vale entero en toda la ciudad.
+  // Las demás estaciones se usan solo si le faltan datos.
+  const OBSERVATORIO = { lat: -34.5833, lon: -58.4833 }, enCaba = p => p.zona == "CABA" && km(p, OBSERVATORIO) < 16;
+  const pesos = (p, l) => { const o = enCaba(p) && l.find(e => km(e, OBSERVATORIO) < 1.5); return o ? [[1, o]] : l.map(e => [peso(km(p, e)), e]).filter(x => x[0] > 0); };
   // Error medio reciente del pronóstico para el lugar, por hora del día (datos/correccion.json).
   function sesgo(corr, p, serie, ahora) {
-    const l = ahora - Date.parse(corr?.actualizado) < 10 * 864e5 ? corr.estaciones.map(e => [peso(km(p, e)), e[serie]]).filter(x => x[0] > 0 && x[1]) : [], w = Math.max(1, l.reduce((s, x) => s + x[0], 0));
+    const l = ahora - Date.parse(corr?.actualizado) < 10 * 864e5 ? pesos(p, corr.estaciones.filter(e => e[serie])).map(([w, e]) => [w, e[serie]]) : [], w = Math.max(1, l.reduce((s, x) => s + x[0], 0));
     return h => l.reduce((s, x) => s + x[0] * (x[1][h] ?? 0), 0) / w;
   }
   // Última medición del SMN que sirve para el lugar.
   function medicion(smn, p, ahora) {
-    const hora = e => Date.parse(e.obs.hora + ":00-03:00"), l = (smn?.estaciones || []).filter(e => e.obs?.temp != null && ahora - hora(e) < 4 * 36e5 && ahora - hora(e) > -6e5 && peso(km(p, e)) > 0).sort((a, b) => km(p, a) - km(p, b));
-    return l[0] && { t: hora(l[0]), temp: l[0].obs.temp, w: peso(km(p, l[0])) };
+    const hora = e => Date.parse(e.obs.hora + ":00-03:00"), l = (smn?.estaciones || []).filter(e => e.obs?.temp != null && ahora - hora(e) < 4 * 36e5 && ahora - hora(e) > -6e5), nueva = Math.max(...l.map(hora));
+    // Si al observatorio le falta más de una hora de datos, se usa la estación más cercana que esté al día.
+    const c = pesos(p, l), [w, e] = (c.length == 1 && nueva - hora(c[0][1]) > 36e5 ? pesos({ lat: p.lat, lon: p.lon }, l) : c).sort((a, b) => b[0] - a[0])[0] || [];
+    return e && { t: hora(e), temp: e.obs.temp, w };
   }
-  // Temperatura: promedio de los modelos europeo (ECMWF) y alemán (ICON), menos el error medio de la estación cercana y acercada a la última medición, que pierde efecto en unas 3 horas.
+  const apaga = ms => Math.exp(-Math.max(0, ms - 72e5) / 108e5);
+  // Temperatura: promedio de los modelos europeo (ECMWF) y alemán (ICON), menos el error medio de la estación cercana y llevada a la última medición del SMN. El SMN mide cada hora: la diferencia se mantiene entera durante 2 horas, hasta la medición siguiente, y después se apaga en unas 3.
   // Medido con lo pronosticado un día antes, del 24/10 al 24/12/2026: el error medio baja de 1,7° a 1,1° en Villa Ortúzar y de 1,4° a 1,1° en Aeroparque.
   function temperatura(d, corr, smn, p, ahora = Date.now()) {
     const B = d.base, H = d.hourly, D = d.daily, c = d.current;
@@ -85,7 +92,7 @@
     const v = B.h.map((x, i) => x == null ? null : mezcla && B.ic[i] != null ? (x + B.ic[i]) / 2 - dos(+H.time[i].slice(11, 13)) : x - uno(+H.time[i].slice(11, 13)));
     const valor = (l, t) => { const i = Math.floor((t - at[0]) / 36e5), f = (t - at[i]) / 36e5; return l[i] == null ? null : l[i + 1] == null ? l[i] : l[i] + f * (l[i + 1] - l[i]); };
     const m = medicion(smn, p, ahora), previsto = m && valor(v, m.t), resto = previsto == null ? 0 : Math.max(-6, Math.min(6, m.temp - previsto)) * m.w;
-    const extra = t => resto && t >= m.t ? resto * Math.exp(-(t - m.t) / 108e5) : 0;
+    const extra = t => resto && t >= m.t ? resto * apaga(t - m.t) : 0;
     H.temperature_2m = v.map((x, i) => x == null ? null : Math.round((x + extra(at[i])) * 10) / 10);
     if (c && B.t != null) {
       const t = Date.parse(c.time + ":00-03:00"), a = valor(v, t), b = valor(B.h, t), q = a == null || b == null ? 0 : a - b + extra(t);
@@ -103,7 +110,7 @@
   // Temperatura de ahora para el listado de localidades, que no pide el pronóstico por hora.
   function actual(c, corr, smn, p, ahora = Date.now()) {
     const t = c.temperature_2m - sesgo(corr, p, "ecmwf", ahora)(+c.time.slice(11, 13)), m = medicion(smn, p, ahora);
-    return m ? t + (m.temp - t) * m.w * Math.exp(-(ahora - m.t) / 72e5) : t;
+    return m ? t + (m.temp - t) * m.w * apaga(ahora - m.t) : t;
   }
   // Tipo de nube según la presión en su tope (hPa) y su espesor óptico, con los límites del proyecto ISCCP de la NASA.
   // Es el tipo más parecido a lo que se ve desde arriba: una nube alta puede tapar otras más bajas.
@@ -152,7 +159,7 @@
       if (rayos.n10 > 1 && !(v?.nubes <= 10)) return Math.max(codigo, 95);
       if (codigo >= 95 && !rayos.n50) codigo = !(mm >= .5) ? 51 : mm < 2 ? 61 : mm < 5 ? 63 : 65;
     }
-    if (!(v?.nubes <= 10) && codigo > 50 && codigo < 95 && !(mm >= 2) && estado && !llueve(estado) && !/hora anterior/i.test(estado)) return /despejado/i.test(estado) ? 0 : /algo|liger/i.test(estado) ? 1 : /parcial/i.test(estado) ? 2 : 3;
+    if (!(v?.nubes <= 10) && codigo > 50 && codigo < 95 && !(mm >= 2) && estado && !llueve(estado) && !/hora anterior/i.test(estado)) return /despejado/i.test(estado) ? 0 : /algo|liger|sin nubes bajas/i.test(estado) ? 1 : /parcial/i.test(estado) ? 2 : 3;
     if (!(v?.nubes <= 10) && codigo != null && codigo <= 48 && estado && llueve(estado) && !/sin precip/i.test(estado)) return /nev/i.test(estado) ? 71 : /lluvia|tormenta|chaparr/i.test(estado) ? 61 : 51;
     if (!v || codigo == null || codigo == 45 || codigo == 48) return codigo;
     if (v.nubes <= 10) return v.nubes ? 1 : 0;

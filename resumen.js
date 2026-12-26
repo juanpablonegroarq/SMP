@@ -52,5 +52,5 @@
     const mm = x => x.mm >= .5 ? `${x.mm.toLocaleString("es-AR")} mm de lluvia` : "sin lluvia prevista", riv = river(rio, now);
     return [...head(d), `🌡️ Mínima ${r(a.min)}°, máxima ${r(a.max)}°`, `☔ ${mm(a)[0].toUpperCase() + mm(a).slice(1)}`, riv, "", "*Próximos días*", ...next.map(b => `${long(b.d, { weekday: "long" })}: ${r(b.min)}° a ${r(b.max)}°, ${mm(b)}`), ...foot("modelo del SMN" + (riv ? " e INA" : ""))].filter((x, k, l) => x !== "" || l[k - 1] !== "").join("\n");
   }
-  root.Resumen = { lugar: { lat: -34.6037, lon: -58.3816 }, url, urlModelos, text, textSmn };
+  root.Resumen = { lugar: { lat: -34.6037, lon: -58.3816, zona: "CABA" }, url, urlModelos, text, textSmn };
 })(globalThis);

@@ -58,7 +58,35 @@ SMN_ESTACIONES = [
     ("Villa Gesell", "VILLA_GESELL_AERO", -37.2333, -57.0167),
     ("Santa Fe", "SAUCE_VIEJO_AERO", -31.7, -60.8),
     ("Bariloche", "BARILOCHE_AERO", -41.1333, -71.15),
+    ("Catamarca", "CATAMARCA_AERO", -28.5833, -65.75),
+    ("Córdoba", "CORDOBA_AERO", -31.2833, -64.2),
+    ("Córdoba Observatorio", "CORDOBA_OBSERVATORIO", -31.4167, -64.1833),
+    ("Corrientes", "CORRIENTES_AERO", -27.4333, -58.75),
+    ("Formosa", "FORMOSA_AERO", -26.2, -58.2167),
+    ("Jujuy", "JUJUY_AERO", -24.3833, -65.0833),
+    ("Jujuy Universidad Nacional", "JUJUY_U_N", -24.1667, -65.3167),
+    ("La Rioja", "LA_RIOJA_AERO", -29.3667, -66.7833),
+    ("Mendoza", "MENDOZA_AERO", -32.8333, -68.7833),
+    ("Mendoza Observatorio", "MENDOZA_OBSERVATORIO", -32.8833, -68.8667),
+    ("Neuquén", "NEUQUEN_AERO", -38.95, -68.1333),
+    ("Paraná", "PARANA_AERO", -31.7833, -60.4833),
+    ("Posadas", "POSADAS_AERO", -27.3833, -55.9667),
+    ("Trelew", "TRELEW_AERO", -43.2, -65.2667),
+    ("Resistencia", "RESISTENCIA_AERO", -27.4333, -59.0333),
+    ("Río Gallegos", "RIO_GALLEGOS_AERO", -51.6, -69.3),
+    ("Salta", "SALTA_AERO", -24.8333, -65.4667),
+    ("San Juan", "SAN_JUAN_AERO", -31.5667, -68.4167),
+    ("San Luis", "SAN_LUIS_AERO", -33.2667, -66.35),
+    ("Santa Rosa", "SANTA_ROSA_AERO", -36.5833, -64.2667),
+    ("Santiago del Estero", "SANTIAGO_DEL_ESTERO_AERO", -27.75, -64.2833),
+    ("Tucumán", "TUCUMAN_AERO", -26.8333, -65.1),
+    ("Ushuaia", "USHUAIA_AERO", -54.8333, -68.3),
+    ("Viedma", "VIEDMA_AERO", -40.85, -63.0),
+    ("Base Marambio", None, -64.2333, -56.6167),
+    ("Mount Pleasant Airport (Islas Malvinas)", None, -51.8228, -58.4472),
 ]
+# Nombres largos del SMN, como se muestran en la app
+NOMBRES = {"Mount Pleasant Airport (Islas Malvinas)": "Mount Pleasant"}
 # Escalas del INA: código, nombre, lat, lon, aguas bajas, alerta y evacuación (m, cero de cada escala)
 ESCALAS = [
     (52, "San Fernando", -34.4333, -58.55, 0.33, 3.0, 3.5),
@@ -137,7 +165,7 @@ def pronostico(texto):
 
 def smn():
     obs, pro = observaciones(texto_smn("tiepre")), pronostico(texto_smn("pron5d"))
-    estaciones = [{"nombre": n, "lat": la, "lon": lo, "obs": obs.get(n), "dias": pro.get(p, [])}
+    estaciones = [{"nombre": NOMBRES.get(n, n), "lat": la, "lon": lo, "obs": obs.get(n), "dias": pro.get(p, [])}
                   for n, p, la, lo in SMN_ESTACIONES if n in obs or p in pro]
     if not estaciones:
         raise RuntimeError("el SMN no devolvió ninguna de las estaciones")
@@ -282,6 +310,9 @@ def satelite():
         fin = dt.datetime.fromisoformat(f.attrs["time_coverage_end"].decode()[:19]).replace(tzinfo=dt.timezone.utc)
         nubes = {}
         for nombre, lat, lon in lugares():
+            # Muy al sur el satélite mira de costado y la máscara no sirve.
+            if lat < -60:
+                continue
             i, j = pixel(f, lat, lon)
             # 0 y 1: despejado; 2 y 3: con nubes; 255: sin dato.
             v = [int(x) for x in f["ACM"][i - 2:i + 3, j - 2:j + 3].ravel() if x <= 3]
@@ -428,13 +459,17 @@ def alertas():
 
 
 AEROPUERTOS = {"SABE": "Aeroparque", "SAEZ": "Ezeiza", "SADP": "El Palomar", "SADF": "San Fernando", "SADM": "Morón", "SADJ": "Mariano Moreno", "SADL": "La Plata",
-               "SAAJ": "Junín", "SAAV": "Santa Fe", "SAZM": "Mar del Plata", "SAZT": "Tandil", "SAZV": "Villa Gesell", "SAZS": "Bariloche"}
+               "SAAJ": "Junín", "SAAV": "Santa Fe", "SAZM": "Mar del Plata", "SAZT": "Tandil", "SAZV": "Villa Gesell", "SAZS": "Bariloche",
+               "SACO": "Córdoba", "SAME": "Mendoza", "SASA": "Salta", "SANT": "Tucumán", "SANC": "Catamarca", "SARE": "Resistencia",
+               "SARC": "Corrientes", "SAAP": "Paraná", "SARF": "Formosa", "SASJ": "Jujuy", "SAZR": "Santa Rosa", "SANL": "La Rioja",
+               "SARP": "Posadas", "SAZN": "Neuquén", "SAVV": "Viedma", "SANU": "San Juan", "SAOU": "San Luis", "SAWG": "Río Gallegos",
+               "SANE": "Santiago del Estero", "SAWH": "Ushuaia", "SAVT": "Trelew", "SAWB": "Base Marambio", "EGYP": "Mount Pleasant"}
 
 
 def leer_metar(crudo):
     """Estado del cielo y milímetros por hora aproximados del grado de lluvia de un informe METAR: el aeropuerto dice si es débil, moderada o fuerte."""
     cuerpo = re.split(r"\s(?:RMK|TEMPO|BECMG|NOSIG)\b", crudo)[0].split()[2:]
-    cielo = next((t for k, t in (("OVC", "Cubierto"), ("BKN", "Nublado"), ("SCT", "Parcialmente nublado"), ("FEW", "Algo nublado")) if any(x.startswith(k) for x in cuerpo)), "Despejado")
+    cielo = next((t for k, t in (("OVC", "Cubierto"), ("BKN", "Nublado"), ("SCT", "Parcialmente nublado"), ("FEW", "Algo nublado")) if any(x.startswith(k) for x in cuerpo)), "Sin nubes bajas" if "CAVOK" in cuerpo else "Despejado")
     agua, tormenta = 0, False
     for x in cuerpo:
         m = re.fullmatch(r"([+-]?)(MI|BC|PR|SH|TS|FZ)?((?:DZ|RA|SN|SG|PL|GR|GS)*)", x)
@@ -502,6 +537,14 @@ HORARIAS = [
     ("CAMPO DE MAYO AERO", -34.53, -58.67), ("EL PALOMAR AERO", -34.6, -58.6), ("MARIANO MORENO AERO", -34.56, -58.79),
     ("MERLO AERO", -34.68, -58.73), ("MORON AERO", -34.67, -58.64), ("EZEIZA AERO", -34.82, -58.54), ("LA PLATA AERO", -34.97, -57.9),
     ("LAS FLORES", -36.03, -59.1), ("MAR DEL PLATA AERO", -37.93, -57.58), ("SAUCE VIEJO AERO", -31.7, -60.81),
+    ("CATAMARCA AERO", -28.58, -65.75), ("CORDOBA AERO", -31.28, -64.2), ("CORDOBA OBSERVATORIO", -31.42, -64.18),
+    ("CORRIENTES AERO", -27.43, -58.75), ("FORMOSA AERO", -26.2, -58.22), ("JUJUY AERO", -24.38, -65.08),
+    ("JUJUY U N", -24.17, -65.32), ("LA RIOJA AERO", -29.37, -66.78), ("MENDOZA AERO", -32.83, -68.78),
+    ("MENDOZA OBSERVATORIO", -32.88, -68.87), ("NEUQUEN AERO", -38.95, -68.13), ("PARANA AERO", -31.78, -60.48),
+    ("POSADAS AERO", -27.38, -55.97), ("TRELEW AERO", -43.2, -65.27), ("RESISTENCIA AERO", -27.43, -59.03),
+    ("RIO GALLEGOS AERO", -51.6, -69.3), ("SALTA AERO", -24.83, -65.47), ("SAN JUAN AERO", -31.57, -68.42),
+    ("SAN LUIS AERO", -33.27, -66.35), ("SANTA ROSA AERO", -36.58, -64.27), ("SANTIAGO DEL ESTERO AERO", -27.75, -64.28),
+    ("TUCUMAN AERO", -26.83, -65.1), ("USHUAIA AERO", -54.83, -68.3), ("VIEDMA AERO", -40.85, -63.0),
 ]
 
 
@@ -512,7 +555,7 @@ def correccion(dias=30):
     ahora = dt.datetime.now(AR)
     try:
         previo = json.loads((DATOS / "correccion.json").read_text(encoding="utf-8"))
-        if ahora - dt.datetime.fromisoformat(previo["actualizado"]) < dt.timedelta(hours=20):
+        if previo.get("pedidas") == len(HORARIAS) and ahora - dt.datetime.fromisoformat(previo["actualizado"]) < dt.timedelta(hours=20):
             return previo
     except (OSError, ValueError, KeyError):
         pass
@@ -553,7 +596,7 @@ def correccion(dias=30):
             salida.append({"nombre": nombre, "lat": lat, "lon": lon, **media})
     if not salida:
         raise RuntimeError("no se pudo comparar ninguna estación")
-    return {"estaciones": salida}
+    return {"pedidas": len(HORARIAS), "estaciones": salida}
 
 
 def main():

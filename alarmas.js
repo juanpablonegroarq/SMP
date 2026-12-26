@@ -18,17 +18,46 @@ const Alarmas = (() => {
     ["Tandil", -37.23, -59.25, [31.5, 32.6, 34.9, 16.9, 17.9, 19.8], [10.6, 9.2, 7.6, -2.4, -3.6, -6.1]],
     ["Paraná", -31.78, -60.48, [33.8, 35, 37.3, 21, 22, 24], [13.5, 11.9, 9.6, 2.5, .8, -1.9]],
     ["Bariloche", -41.15, -71.16, [28, 29.6, 32, 10, 11.1, 13.4], [5.4, 4, 1.6, -7, -8.3, -11]],
+    ["Santiago del Estero", -27.77, -64.3, [38.4, 40, 42.2, 23, 24.1, 26], [16.5, 14.6, 11.6, .4, -1.5, -4.3]],
+    ["Resistencia", -27.45, -59.05, [36.3, 37.5, 39.8, 23.4, 24.4, 26.1], [16.4, 14.6, 12, 3.7, 1.8, -1.2]],
+    ["La Rioja", -29.38, -66.82, [38.9, 40.2, 42.5, 23.5, 24.7, 26.8], [16.4, 14.2, 10.4, 1.6, 0, -2.4]],
+    ["Córdoba", -31.32, -64.22, [33.5, 34.9, 37.6, 19.5, 20.5, 22.2], [13.4, 11.4, 8.4, .6, -1, -3.8]],
+    ["Mendoza", -32.83, -68.78, [35, 36.3, 38.5, 20.5, 21.5, 23.4], [12.1, 10, 6.5, -.7, -1.9, -4.1]],
+    ["Santa Rosa", -36.57, -64.27, [34.5, 36, 38.5, 18.6, 19.6, 21.6], [11.1, 9.6, 7.2, -2.1, -3.7, -6.4]],
+    ["Neuquén", -38.95, -68.13, [34.4, 35.7, 37.8, 17.6, 18.8, 21], [9.8, 8, 4.8, -3.1, -4.5, -7.2]],
+    ["Trelew", -43.2, -65.27, [33, 34.8, 37.6, 16.3, 17.8, 20.3], [9, 7.4, 5, -2.8, -4.4, -7]],
+    ["Río Gallegos", -51.62, -69.28, [23, 24.9, 28, 9.9, 11, 13.4], [2.8, 1.5, -1.2, -5, -7, -11.1]],
+    ["Salta", -24.85, -65.48, [31.9, 33.3, 35.9, 18.1, 18.8, 20], [13.9, 11.5, 7.5, -.4, -1.9, -4.6]],
+    ["Jujuy", -24.39, -65.1, [35.3, 36.5, 39, 20, 21, 22.1], [15.9, 13.4, 9.3, 2.5, 1, -1.8]],
+    ["Formosa", -26.21, -58.23, [37.8, 38.6, 40.2, 24.3, 25.3, 27], [17.9, 16, 13, 6, 4, 1]],
+    ["Corrientes", -27.45, -58.76, [36.6, 37.5, 39.7, 23.4, 24.6, 26.3], [17.3, 15.8, 12.9, 4.9, 3, .1]],
+    ["Posadas", -27.39, -55.97, [36.2, 37.1, 38.6, 23.5, 24.2, 25.5], [18, 16, 13, 6, 4, 1]],
+    ["Catamarca", -28.6, -65.75, [38.5, 39.8, 41.6, 24.4, 25.6, 27.8], [18, 15.8, 11.5, 1.2, -.5, -2.8]],
+    ["San Juan", -31.57, -68.42, [38.4, 39.3, 41.6, 21.2, 22.2, 24], [14.8, 12.6, 9, -2, -3.5, -5.8]],
+    ["San Luis", -33.27, -66.36, [35, 36, 37.6, 20.3, 21.8, 24], [13.8, 11.3, 7.6, .5, -1, -4]],
+    ["Tucumán", -26.84, -65.1, [36.6, 37.5, 40.5, 22, 22.8, 24.5], [16.2, 13.7, 10.1, 3.8, 2.4, 0]],
+    ["Viedma", -40.87, -63, [34.5, 36, 38.8, 18, 19.4, 22], [10.7, 9.5, 7.8, -2.6, -4, -6]],
+    ["Ushuaia", -54.84, -68.3, [18.1, 19.6, 23, 7.6, 8.5, 10.3], [2.5, 1.5, 0, -3.6, -5.3, -8.6]],
+    ["Mount Pleasant", -51.82, -58.45, [19.7, 21, 23, 8.8, 9.8, 11.4], [3, 1.9, .2, -2.4, -3.6, -6.2]],
   ];
   // Umbrales de lluvia (mm en 12 y en 24 h) y de viento (sostenido y ráfagas, km/h) del SMN por región: smn.gob.ar/sites/default/files/Umbrales.pdf
-  const REGION = p => p.lat < -39 ? { mm12: [15, 30, 60], mm24: [30, 60, 90], viento: [65, 90, 110], rafaga: [80, 110, 140] }
-    : { mm12: p.lat > -33.4 ? [40, 80] : [40, 70], mm24: [1e9, 1e9, p.lat > -33.4 ? 200 : 175], viento: [55, 75, 90], rafaga: [65, 90, 110] };
+  const REGION = p => {
+    const sur = p.lat < -39 || p.lat < -37.5 && p.lon < -68, L = (a, b, r) => ({ mm12: [a, b], mm24: [1e9, 1e9, r] });
+    const lluvia = sur ? (p.lon < -71 ? { mm12: [15, 30, 60], mm24: [30, 60, 90] } : { mm12: [10, 40, 60], mm24: [15, 50, 80] })
+      : p.lat > -29 && p.lon < -64.6 ? L(30, 60, 125)  // Noroeste
+      : p.lat > -36 && p.lon < -65 ? L(30, 50, 100)  // La Rioja y Cuyo
+      : p.lat > -30 && p.lon > -59.9 ? L(50, 90, 225)  // Noreste
+      : p.lat > -33.4 ? L(40, 80, 200) : L(40, 70, 175);
+    return { ...lluvia, viento: sur ? [65, 90, 110] : [55, 75, 90], rafaga: sur ? [80, 110, 140] : [65, 90, 110] };
+  };
   const nivel = (v, u) => u.filter(x => v >= x).length, at = t => Date.parse(t + ":00-03:00");
   let place, data, propias = [];
 
   // Avisos propios para las próximas 72 horas, con el pronóstico horario y diario de Open-Meteo y la lluvia de otros modelos.
   function calcular(p, f, otros, now = Date.now()) {
     const H = f.hourly, D = f.daily, U = REGION(p), out = [], i0 = H.time.findIndex(t => at(t) > now), N = Math.min(H.time.length, i0 + 72);
-    if (i0 < 0) return out;
+    // Los umbrales son para el continente y las islas: en la Antártida no se calculan avisos propios.
+    if (i0 < 0 || p.lat < -60) return out;
     // Lluvia: el total de 12 o 24 horas. Al menos dos de los otros modelos tienen que dar la mitad.
     let top = null;
     const suma = (v, i, h) => { let s = 0; for (let k = i; k < Math.min(i + h, N); k++) s += v[k] ?? 0; return s; };
@@ -51,6 +80,8 @@ const Alarmas = (() => {
     // Calor y frío: la máxima y la mínima tienen que ser extremas para el lugar, y se mira cuántos días seguidos dura.
     const e = CLIMA.map(c => [Math.hypot(c[1] - p.lat, (c[2] - p.lon) * Math.cos(p.lat * Math.PI / 180)) * 111, c]).sort((a, b) => a[0] - b[0])[0];
     if (e[0] <= 160) for (const [tipo, u, s] of [["calor", e[1][3], 1], ["frio", e[1][4], -1]]) {
+      // En el extremo sur, un día raro para el lugar puede tener 18°: no se anuncia como calor extremo.
+      if (tipo == "calor" && u[0] < 25) continue;
       const hoy = new Date(now - 3 * 36e5).toISOString().slice(0, 10), dias = D.time.map((t, j) => ({ t, hi: D.temperature_2m_max[j], lo: D.temperature_2m_min[j] })).filter(d => d.t >= hoy && d.hi != null && d.lo != null).slice(0, 5);
       const g = d => [0, 1, 2].filter(q => s * d.hi >= s * u[q] && s * d.lo >= s * u[q + 3]).length, solo = d => tipo == "calor" ? d.hi >= u[2] : d.lo <= u[5];
       let mejor = null;

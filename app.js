@@ -137,9 +137,9 @@ function showView() {
   }).join("");
 }
 function showSmn() {
-  const now = Date.now(), fresh = smn?.estaciones.filter(e => e.obs?.temp != null && now - Date.parse(e.obs.hora + ":00-03:00") < 3 * 36e5) || [], e = nearest(fresh);
+  const now = Date.now(), fresh = smn?.estaciones.filter(e => e.obs?.temp != null && now - Date.parse(e.obs.hora + ":00-03:00") < 3 * 36e5) || [], e = cur.zona == "CABA" && fresh.find(x => x.nombre == "Buenos Aires") || nearest(fresh);
   rain(e);
-  $("medido").textContent = e ? `Medido por el SMN en ${e.nombre}${km(e) > 25 ? `, a ${n(km(e))} km,` : ""} a las ${e.obs.hora.slice(11, 16)}: ${e.obs.temp.toLocaleString("es-AR")}°, ${e.obs.estado.toLowerCase()}.` : "";
+  $("medido").textContent = e ? `Medido por el SMN en ${e.nombre == "Buenos Aires" ? "el observatorio de Villa Ortúzar" : e.nombre}${km(e) > 25 ? `, a ${n(km(e))} km,` : ""} a las ${e.obs.hora.slice(11, 16)}: ${e.obs.temp.toLocaleString("es-AR")}°, ${e.obs.estado.toLowerCase()}.` : "";
   if (!e && inmet?.id == cur.id && now - inmet.at < 3 * 36e5) $("medido").textContent = `Medido por el INMET en ${inmet.nombre}, a ${inmet.km} km, a las ${inmet.hora}: ${inmet.temp.toLocaleString("es-AR")}°${inmet.mm > 0 ? `, con ${inmet.mm.toLocaleString("es-AR")} mm de lluvia en la última hora` : ""}.`;
   const v = Ajuste.visto(sat, cur.sat ?? cur.id, data.current.is_day);
   $("nubes").textContent = v ? `Cielo visto por satélite a las ${v.hora}: ${v.texto}. ${v.tipo ? `${v.tipo.nombre}${v.tipo.detalle ? `: ${v.tipo.detalle[0].toLowerCase()}${v.tipo.detalle.slice(1)}` : "."}` : ""} ${v.cambio}`.replace(/ +/g, " ").trim() : "";
@@ -265,7 +265,10 @@ function drawZones(now) {
 }
 let now, corr, zoneTick = 0;
 // Una consulta por localidad: se repite cada media hora para no agotar el límite diario de Open-Meteo.
+// El listado pide el tiempo de todas las localidades: solo cuando se lo está por ver, para no gastar el límite diario de Open-Meteo.
+let zonesSeen = false;
 async function loadZones() {
+  if (!zonesSeen) return;
   zoneTick = Date.now();
   try { const r = await api({ latitude: LOCALIDADES.map(l => l.lat), longitude: LOCALIDADES.map(l => l.lon), current: "temperature_2m,weather_code,is_day,precipitation,cloud_cover" }); now = [].concat(r); }
   catch (e) { console.error(e); zoneTick = 0; }
@@ -376,8 +379,9 @@ document.addEventListener("click", e => { if (!$("sbox").contains(e.target)) men
 document.addEventListener("keydown", e => { if (e.key == "Escape" && !$("smenu").hidden) { menu(false); $("share").focus(); } });
 const refresh = () => { tick = Date.now(); if (cur == aqui) locate(true); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); loadSmn(); loadSat(); loadInmet(); Rio.refresh(); Mareas.refresh(); Luna.refresh(); Camaras.refresh(); };
 const ro = new ResizeObserver(() => { draw(); drawRain(); }); ro.observe($("chart")); ro.observe($("lluvia-c"));
+new IntersectionObserver((e, o) => { if (e.some(x => x.isIntersecting)) { o.disconnect(); zonesSeen = true; loadZones(); } }, { rootMargin: "600px" }).observe($("zones"));
 const gps = navigator.geolocation && store.get("smp:gps"); if (gps) setHere(gps);
-showView(); go(true); if (cur == aqui) locate(true); loadZones(); loadSmn(); loadSat(); Camaras.refresh(); Rio.refresh(); tick = Date.now();
+showView(); go(true); if (cur == aqui) locate(true); drawZones(); loadSmn(); loadSat(); Camaras.refresh(); Rio.refresh(); tick = Date.now();
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
 // Al cambiar la hora, el anillo se corre sin esperar la próxima actualización.
 let shownHour = new Date().getHours();
