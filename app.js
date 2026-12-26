@@ -202,7 +202,13 @@ function ring() {
     const [fill, ink] = warm(Math.round(h.v)), [x, y] = at(192, j * 30 + 15);
     return `<path fill="none" stroke="${fill}" stroke-width="24" d="${arc(192, j * 30 + 1.5, j * 30 + 28.5)}"/><text class="t" fill="${ink}" text-anchor="middle" x="${x}" y="${y}" dy=".36em">${n(h.v)}°</text>`;
   }).join("");
-  $("anillo").innerHTML = `<title>Temperatura de las próximas 12 horas: ${list.map((h, j) => `${hh(j)}, ${n(h.v)}°`).join("; ")}. Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${heat}${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/><g text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${hh(j).slice(0, 2)}</text>`; }).join("")}</g>`;
+  $("anillo").innerHTML = `<title>Temperatura de las próximas 12 horas: ${list.map((h, j) => `${hh(j)}, ${n(h.v)}°`).join("; ")}. Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${heat}${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/><g id="aguja"><path d="M180 93V3"/><circle cx="180" cy="93" r="3.6"/><circle cx="180" cy="3" r="5"/></g><g class="hs" text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${hh(j).slice(0, 2)}</text>`; }).join("")}</g>`;
+  needle();
+}
+// Aguja de la hora actual: sale del número de esta hora y llega al de la siguiente a medida que pasan los minutos.
+function needle() {
+  const g = $("aguja"), h = hours?.[0];
+  if (g && h) g.setAttribute("transform", `rotate(${((Date.now() - Date.parse(h.t.slice(0, 13) + ":00:00-03:00")) / 12e4).toFixed(2)} 180 180)`);
 }
 function drawRain() {
   const list = hours.slice(0, 12), box = $("lluvia-c"), ok = list.length == 12 && list.every(h => h.mm != null) && list.reduce((s, h) => s + h.mm, 0) >= .1;
@@ -359,7 +365,7 @@ showView(); go(true); if (cur == aqui) locate(true); loadZones(); loadSmn(); loa
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
 // Al cambiar la hora, el anillo se corre sin esperar la próxima actualización.
 let shownHour = new Date().getHours();
-setInterval(() => { const h = new Date().getHours(); if (h != shownHour && data && !document.hidden) { shownHour = h; render(); } }, 15e3);
+setInterval(() => { const h = new Date().getHours(); if (document.hidden || !data) return; if (h != shownHour) { shownHour = h; render(); } else needle(); }, 15e3);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - tick > 10 * 60e3) refresh(); });
 addEventListener("online", refresh);
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(console.error);
