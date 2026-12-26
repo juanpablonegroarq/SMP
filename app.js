@@ -318,7 +318,7 @@ function locate(silent) {
     say(e.code == 1 ? "SMP no tiene permiso para usar tu ubicación. Podés darlo en los ajustes del navegador o elegir una localidad del listado." : "No se pudo obtener tu ubicación. Probá de nuevo o elegí una localidad del listado.");
   }, { maximumAge: 5 * 60e3, timeout: 15000 });
 }
-// Informes de los aeropuertos: primero del servicio en vivo (cloudflare/worker.js), si está configurado; si falla, del archivo publicado.
+// Dirección del servicio en vivo (cloudflare/worker.js), sin barra final. Si está vacía o falla, se usan los archivos publicados.
 const LIVE = "";
 async function loadAir() {
   for (const url of [LIVE, "datos/aeropuertos.json"]) if (url) try {
@@ -332,6 +332,13 @@ async function loadSmn() {
   await loadAir();
   try { const r = await fetch("datos/correccion.json", { cache: "no-cache" }); if (r.ok) corr = await r.json(); } catch (e) { console.error(e); }
   try { const r = await fetch("datos/smn.json", { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); smn = await r.json(); } catch (e) { console.error(e); return; }
+  // Con el servicio en vivo, la medición de cada hora llega sin esperar la próxima actualización de GitHub.
+  if (LIVE) try {
+    const r = await fetch(LIVE + "/smn", { cache: "no-cache", signal: AbortSignal.timeout(6000) });
+    if (!r.ok) throw Error("HTTP " + r.status);
+    const { obs } = await r.json();
+    for (const e of smn.estaciones) { const o = obs[e.nombre] ?? obs[`${e.nombre} Airport (Islas Malvinas)`]; if (o && !(e.obs?.hora >= o.hora)) e.obs = o; }
+  } catch (e) { console.error(e); }
   if (data) render();
   drawZones(now);
 }

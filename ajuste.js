@@ -95,7 +95,7 @@
     const extra = t => resto && t >= m.t ? resto * apaga(t - m.t) : 0;
     H.temperature_2m = v.map((x, i) => x == null ? null : Math.round((x + extra(at[i])) * 10) / 10);
     if (c && B.t != null) {
-      const t = Date.parse(c.time + ":00-03:00"), a = valor(v, t), b = valor(B.h, t), q = a == null || b == null ? 0 : a - b + extra(t);
+      const t = Date.parse(c.time + ":00-03:00"), a = valor(v, t), b = valor(B.h, t), q = a == null || b == null ? 0 : a - b + extra(m ? Math.max(t, m.t) : t);
       c.temperature_2m = Math.round((B.t + q) * 10) / 10; if (B.st != null) c.apparent_temperature = Math.round((B.st + q) * 10) / 10;
     }
     D.time.forEach((t, j) => {
