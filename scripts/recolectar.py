@@ -24,6 +24,9 @@ DATOS = pathlib.Path(__file__).resolve().parent.parent / "datos"
 AR = dt.timezone(dt.timedelta(hours=-3))
 SMN = "https://ssl.smn.gob.ar/dpd/zipopendata.php?dato="
 GOES = "https://noaa-goes19.s3.amazonaws.com/"
+# Modelo numérico del SMN, datos abiertos (CC BY 2.5 Argentina): https://registry.opendata.aws/smn-ar-wrf-dataset/
+WRF = "https://smn-ar-wrf.s3.us-west-2.amazonaws.com/"
+HORAS_WRF = 60
 METAR = "https://aviationweather.gov/api/data/metar?format=json&hours=2&ids="
 ALERTAS = "https://ssl.smn.gob.ar/CAP/AR.php"
 PREVIOS = "https://previous-runs-api.open-meteo.com/v1/forecast?"
@@ -413,6 +416,102 @@ def dentro(lat, lon, poligono):
     return adentro
 
 
+class Remoto(io.RawIOBase):
+    """Archivo de internet que se lee por partes, para no bajarlo entero."""
+
+    BLOQUE = 1 << 16
+
+    def __init__(self, url, largo):
+        self.url, self.largo, self.lugar, self.bloques = url, largo, 0, {}
+
+    def seekable(self):
+        return True
+
+    def readable(self):
+        return True
+
+    def tell(self):
+        return self.lugar
+
+    def seek(self, salto, desde=0):
+        self.lugar = (0, self.lugar, self.largo)[desde] + salto
+        return self.lugar
+
+    def readinto(self, destino):
+        n = min(len(destino), self.largo - self.lugar)
+        if n <= 0:
+            return 0
+        b, a, z = self.BLOQUE, self.lugar // self.BLOQUE, (self.lugar + n - 1) // self.BLOQUE
+        faltan = [i for i in range(a, z + 1) if i not in self.bloques]
+        if faltan:
+            x = bajar(self.url, {"Range": f"bytes={faltan[0] * b}-{min(self.largo, (faltan[-1] + 1) * b) - 1}"})
+            for i in range(faltan[0], faltan[-1] + 1):
+                self.bloques[i] = x[(i - faltan[0]) * b:(i - faltan[0] + 1) * b]
+        inicio = self.lugar - a * b
+        destino[:n] = b"".join(self.bloques[i] for i in range(a, z + 1))[inicio:inicio + n]
+        self.lugar += n
+        return n
+
+
+def celdas_wrf(clave, largo):
+    """Celda de la grilla del modelo del SMN que corresponde a cada localidad; las que quedan afuera (Pipa y Marambio) no figuran."""
+    import h5py
+    import numpy as np
+
+    with h5py.File(Remoto(WRF + clave, largo)) as f:
+        la, lo, celdas = f["lat"][:], f["lon"][:], {}
+    for lugar, a, b in lugares():
+        d = (la - a) ** 2 + ((lo - b) * math.cos(math.radians(a))) ** 2
+        i, j = np.unravel_index(d.argmin(), d.shape)
+        if d[i, j] < 0.05 ** 2:
+            celdas[lugar] = (int(i), int(j))
+    return celdas
+
+
+def lluvia_wrf(clave, largo, celdas):
+    """Lluvia de una hora en cada celda y sus alrededores, unos 20 km a cada lado: [milímetros promedio, porcentaje con lluvia]."""
+    import h5py
+    import numpy as np
+
+    with h5py.File(Remoto(WRF + clave, largo)) as f:
+        mm = f["PP"][0]
+    filas = []
+    for i, j in celdas:
+        zona = mm[max(0, i - 5):i + 6, max(0, j - 5):j + 6]
+        zona = zona[zona < 1e10]
+        filas.append([round(float(zona.mean()), 2), round(100 * float((zona >= 0.2).mean()))] if zona.size and np.isfinite(zona).all() else None)
+    return filas
+
+
+def modelo():
+    """Lluvia que pronostica el modelo del SMN (WRF, 4 km de detalle, cuatro corridas por día)."""
+    from concurrent.futures import ProcessPoolExecutor
+
+    ahora = dt.datetime.now(dt.timezone.utc)
+    for atras in range(0, 25, 6):
+        ciclo = (ahora - dt.timedelta(hours=atras)).replace(minute=0, second=0, microsecond=0)
+        ciclo = ciclo.replace(hour=ciclo.hour // 6 * 6)
+        lista = bajar(f"{WRF}?list-type=2&prefix=DATA/WRF/DET/{ciclo:%Y/%m/%d/%H}/WRFDETAR_01H_").decode()
+        archivos = {int(k[-6:-3]): (k, int(n)) for k, n in re.findall(r"<Key>([^<]+)</Key>.*?<Size>(\d+)</Size>", lista)}
+        if all(h in archivos for h in range(1, HORAS_WRF + 1)):
+            break
+    else:
+        raise RuntimeError("no hay una corrida completa y reciente")
+    inicio = ciclo.astimezone(AR).strftime("%Y-%m-%dT%H:%M")
+    ids = [i for i, _, _ in lugares()]
+    try:
+        anterior = json.loads((DATOS / "modelo.json").read_text(encoding="utf-8"))
+        if anterior["ciclo"] == inicio and anterior["pedidos"] == len(ids):
+            return anterior
+    except (OSError, ValueError, KeyError):
+        pass
+    celdas = celdas_wrf(*archivos[1])
+    # El archivo de la hora 1 trae la lluvia de la primera hora de la corrida.
+    with ProcessPoolExecutor(12) as grupo:
+        horas = list(grupo.map(lluvia_wrf, *zip(*((*archivos[h], list(celdas.values())) for h in range(1, HORAS_WRF + 1)))))
+    return {"ciclo": inicio, "pedidos": len(ids), "lluvia": {lugar: [h[k] for h in horas] for k, lugar in enumerate(celdas)}}
+
+
 def alertas():
     """Alertas y avisos vigentes del SMN (formato CAP), con las localidades que quedan dentro de cada zona."""
     from concurrent.futures import ThreadPoolExecutor
@@ -680,7 +779,7 @@ def correccion(dias=30):
 def main():
     DATOS.mkdir(exist_ok=True)
     mal = 0
-    for nombre, f in (("smn", smn), ("aeropuertos", aeropuertos), ("rio", rio), ("satelite", satelite), ("rayos", rayos), ("alertas", alertas), ("camaras", camaras), ("correccion", correccion)):
+    for nombre, f in (("smn", smn), ("aeropuertos", aeropuertos), ("rio", rio), ("satelite", satelite), ("rayos", rayos), ("modelo", modelo), ("alertas", alertas), ("camaras", camaras), ("correccion", correccion)):
         try:
             datos = {"actualizado": dt.datetime.now(AR).isoformat(timespec="minutes"), **f()}
             (DATOS / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -688,7 +787,7 @@ def main():
         except Exception as e:  # noqa: BLE001
             mal += 1
             print(f"Falló {nombre}; queda el archivo anterior. {e}")
-    sys.exit(mal == 8)
+    sys.exit(mal == 9)
 
 
 if __name__ == "__main__":

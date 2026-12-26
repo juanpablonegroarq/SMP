@@ -58,10 +58,11 @@ async function fresh(params) {
     } catch (e) { if (i == 3) throw e; await new Promise(r => setTimeout(r, 15000 * i)); }
   }
 }
+const modelo = (() => { try { return JSON.parse(fs.readFileSync(path.join(site, "datos/modelo.json"))); } catch { return null; } })();
 // Probabilidad de lluvia en las próximas 12 horas. Cada valor corresponde a la hora anterior.
 function chance(d) {
   const i = d.hourly.time.findIndex(t => t.slice(0, 13) >= d.current.time.slice(0, 13));
-  const f = Ajuste.firme(structuredClone(d), d.otros).hourly;
+  const f = Ajuste.firme(structuredClone(d), d.otros, modelo, d.lugar).hourly;
   return f.prob12?.[i + 1] ?? Math.max(...d.hourly.precipitation_probability.slice(i + 1, i + 13).map(v => v ?? 0));
 }
 async function draw() {

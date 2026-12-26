@@ -5,18 +5,38 @@
   const cielo = nubes => nubes < 12.5 ? 0 : nubes < 37.5 ? 1 : nubes < 80 ? 2 : 3;
   const debil = (c, mm) => c > 50 && !(mm >= 1);
 
-  // Una lluvia o tormenta de menos de 1 mm por hora se descarta si menos de dos de los otros modelos dan lluvia en esa hora.
-  // Comparado con Aeroparque (20/10 al 24/12/2026, 1583 horas): las falsas alarmas bajan de 154 a 81 y los aciertos, de 67 a 61.
-  function firme(d, otros) {
-    const H = d.hourly, O = otros?.hourly;
+  // Lluvia del modelo del SMN (WRF, 4 km; datos/modelo.json) para cada hora del pronóstico: [milímetros, porcentaje de la zona con lluvia].
+  // Cada valor corresponde a la hora anterior, igual que en Open-Meteo.
+  function delSmn(H, modelo, id) {
+    const l = modelo?.lluvia?.[id], t0 = Date.parse(modelo?.ciclo + ":00-03:00");
+    return H.time.map(t => l?.[(Date.parse(t + ":00-03:00") - t0) / 36e5 - 1] ?? null);
+  }
+  // Decide si en cada hora llueve. El modelo del SMN vale 2 votos y cada uno de los seis globales, 1: hacen falta 4, o 2 si el europeo da 1 mm o más.
+  // Comparado con 31 aeropuertos (26/9 al 26/12/2026): los aciertos suben de 60 a 65 % para el mismo día y de 51 a 56 % para el siguiente, con las mismas falsas alarmas o menos.
+  // Donde falta el modelo del SMN, una lluvia de menos de 1 mm por hora se descarta si menos de dos de los otros modelos la dan.
+  // Con Aeroparque (20/10 al 24/12/2026, 1583 horas), esa regla bajó las falsas alarmas de 154 a 81 y los aciertos, de 67 a 61.
+  function firme(d, otros, modelo, id) {
+    const H = d.hourly, O = otros?.hourly, S = region(d.latitude, d.longitude) ? delSmn(H, modelo, id) : [];
     guardar(d, O);
-    probabilidad(d, O);
+    probabilidad(d, O, S);
+    d.base.p = [H.precipitation_probability, H.prob6, H.prob12].map(l => l && [...l]);
     if (!O || !H.cloud_cover) return d;
-    const at = new Map(O.time.map((t, k) => [t, k])), seca = new Set();
+    const at = new Map(O.time.map((t, k) => [t, k])), seca = new Set(), nueva = new Set();
     H.time.forEach((t, i) => {
       const k = at.get(t), v = k == null ? [] : MODELOS.map(m => O["precipitation_" + m]?.[k]).filter(x => x != null);
-      const mm = H.precipitation?.[i];
-      if (v.length < 3 || !(debil(H.weather_code[i], mm) || H.weather_code[i] <= 50 && mm > 0 && mm < 1) || v.filter(x => x >= .1).length >= 2) return;
+      const mm = H.precipitation?.[i], s = S[i], votos = v.filter(x => x >= .1).length + (s?.[1] >= 10 ? 2 : 0);
+      if (v.length < 3) return;
+      if (s && mm != null) {
+        const llueve = votos + (mm >= .1) >= 4 || mm >= 1 && votos >= 2;
+        if (llueve && mm < .1) {
+          // El europeo no la da: los milímetros son los del SMN o, si son muy pocos, el promedio de los demás.
+          const x = Math.max(.1, s[0] >= .1 ? s[0] : v.reduce((a, b) => a + b, 0) / v.length), nieve = H.temperature_2m?.[i] <= 1;
+          H.precipitation[i] = Math.round(x * 10) / 10; nueva.add(i);
+          if (!(H.weather_code[i] > 50)) H.weather_code[i] = nieve ? 71 : x < .5 ? 51 : x < 2.5 ? 61 : x < 7.6 ? 63 : 65;
+          return;
+        }
+        if (llueve || !(H.weather_code[i] > 50 || mm > 0)) return;
+      } else if (!(debil(H.weather_code[i], mm) || H.weather_code[i] <= 50 && mm > 0 && mm < 1) || votos >= 2) return;
       seca.add(i);
       if (H.weather_code[i] > 50) H.weather_code[i] = cielo(H.cloud_cover[i] ?? 50);
       if (H.precipitation) H.precipitation[i] = 0;
@@ -25,8 +45,9 @@
     const c = d.current, i = c ? H.time.findIndex(t => t > c.time) : -1;
     if (c && seca.has(i) && debil(c.weather_code)) c.weather_code = cielo(H.cloud_cover[i] ?? 50);
     d.daily.time.forEach((t, j) => {
-      if (!debil(d.daily.weather_code[j])) return;
-      const h = H.time.map((x, k) => k).filter(k => H.time[k].startsWith(t) && H.weather_code[k] != null);
+      const h = H.time.map((x, k) => k).filter(k => H.time[k].startsWith(t) && H.weather_code[k] != null), w = d.daily.weather_code[j];
+      if (w <= 50 && h.some(k => nueva.has(k))) d.daily.weather_code[j] = Math.max(...h.map(k => H.weather_code[k]));
+      if (!debil(w)) return;
       if (h.length && !h.some(k => H.weather_code[k] > 50)) d.daily.weather_code[j] = cielo(h.reduce((s, k) => s + (H.cloud_cover[k] ?? 50), 0) / h.length);
     });
     return d;
@@ -54,6 +75,14 @@
     6: [[-3.27, 4.04, 1.65], [-3.05, 3.77, 1.49], [-2.84, 4.08, .31], [-2.45, 2.68, .82]],
     12: [[-2.95, 3.17, 2.27], [-2.85, 3.4, 1.72], [-2.69, 3.96, .47], [-2.32, 2.73, .82]]
   };
+  // Lo mismo, sumando el modelo del SMN, para un pronóstico hecho el mismo día o el anterior: el último peso es para la parte de la zona con lluvia.
+  // Ajustado con 31 aeropuertos y las corridas de las 0 y las 12 UTC del 26/9 al 26/12/2026. Para mañana, el error (Brier, 12 horas) baja de 0,125 a 0,120 en el norte y de 0,116 a 0,110 en Cuyo; en el resto cambia poco.
+  const CON_SMN = new Map([
+    [PAMPA, { 1: [[-3.7, 4.38, 0.35, 0.43], [-3.29, 3.77, 0.09, 1.37]], 6: [[-3.5, 4.36, 0.6, 0.22], [-3.04, 3.93, 0.09, 1.34]], 12: [[-3.64, 4.65, 0.62, 0.09], [-3.23, 4.56, 0.02, 1.17]] }],
+    [NORTE, { 1: [[-4.13, 4.48, 0.25, 0.88], [-3.85, 3.82, 0.15, 1.36]], 6: [[-3.94, 3.92, 0.57, 0.98], [-3.77, 3.81, 0.22, 1.39]], 12: [[-3.89, 3.42, 0.74, 1.08], [-3.69, 3.35, 0.35, 1.53]] }],
+    [CUYO, { 1: [[-4.13, 3.8, 0.29, 1.23], [-3.88, 3.2, 0.26, 1.84]], 6: [[-4.15, 4.61, 0.01, 1.43], [-3.71, 3.56, 0.23, 1.87]], 12: [[-4.17, 4.25, 0.24, 1.56], [-3.8, 3.44, 0.31, 2.31]] }],
+    [PATAGONIA, { 1: [[-3.83, 4.14, 0.45, 1.9], [-3.6, 3.94, 0.55, 1.47]], 6: [[-3.29, 3.64, 1.17, 2.08], [-2.97, 3.28, 1.43, 0.86]], 12: [[-3.03, 3.04, 1.84, 1.65], [-2.71, 2.6, 1.83, 1.16]] }]
+  ]);
   // Malvinas, la Antártida y Brasil quedan con la probabilidad de Open-Meteo: ahí no se comprobó.
   function region(lat, lon) {
     if (lat > -20 || lat < -56 || lat < -50 && lon > -62) return null;
@@ -61,7 +90,7 @@
     if (lat < -30 && lat > -36 && lon < -63) return CUYO;
     return lat > -30 ? NORTE : PAMPA;
   }
-  function probabilidad(d, O, ahora = Date.now()) {
+  function probabilidad(d, O, S = [], ahora = Date.now()) {
     const H = d.hourly, PESOS = region(d.latitude, d.longitude);
     if (!O || !H.precipitation || !H.precipitation_probability || !PESOS) return;
     const at = new Map(O.time.map((t, k) => [t, k])), modelos = [H.precipitation, ...MODELOS.map(m => H.time.map(t => O["precipitation_" + m]?.[at.get(t)]))].map(l => [...l]);
@@ -69,7 +98,9 @@
       let cuantos = 0, mojados = 0, mm = 0;
       for (const l of modelos) { const v = l.slice(i, i + n); if (v.length < n || v.some(x => x == null)) continue; cuantos++; mojados += v.some(x => x >= .1); mm += v.reduce((s, x) => s + x, 0); }
       if (cuantos < 3) return null;
-      const x = [1, mojados / cuantos, Math.log1p(mm / cuantos * (n == 1 ? 5 : 1))], p = PESOS[n].map(w => 1 / (1 + Math.exp(-w.reduce((s, z, j) => s + z * x[j], 0))));
+      const x = [1, mojados / cuantos, Math.log1p(mm / cuantos * (n == 1 ? 5 : 1))], s = S.slice(i, i + n);
+      const smn = s.length == n && !s.includes(null) ? Math.max(...s.map(z => z[1])) / 100 : null;
+      const p = PESOS[n].map((w, k) => 1 / (1 + Math.exp(-(smn != null && k < 2 ? CON_SMN.get(PESOS)[n][k] : w).reduce((s, z, j) => s + z * (x[j] ?? smn), 0))));
       const h = Math.max(ANTES[0], Math.min(ANTES[3], (Date.parse(H.time[i] + ":00-03:00") - ahora) / 36e5)), k = Math.min(2, ANTES.findLastIndex(z => z <= h));
       return Math.round(100 * (p[k] + (p[k + 1] - p[k]) * (h - ANTES[k]) / (ANTES[k + 1] - ANTES[k])));
     };
@@ -78,10 +109,36 @@
     H.prob6 = H.time.map((_, i) => calcular(i, 6)); H.prob12 = H.time.map((_, i) => calcular(i, 12));
     H.precipitation_probability = H.precipitation_probability.map((p, i) => uno[i] ?? p);
   }
+  // Lo que informan el SMN y los aeropuertos corrige la probabilidad de las horas siguientes: sube si está lloviendo y baja un poco si no.
+  // Cada par es [si no llueve, cuánto se suma si llueve], para 1, 2, 3, 4 y 6 horas después; con una estación a más de 5 km solo valen las dos primeras.
+  // Medido con 31 aeropuertos (26/9 al 26/12/2026): el error (Brier) de la hora siguiente baja 22 % con el dato del lugar y 10 % con una estación de 10 a 32 km.
+  const PROPIA = { 1: [-.93, 2.96], 2: [-.52, 1.84], 3: [-.34, 1.34], 4: [-.27, 1.13], 5: [-.22, 1], 6: [-.18, .88] }, VECINA = { 1: [-.56, 2], 2: [-.35, 1.35] };
+  const TRAMOS = { propia: { 6: [-.32, 2.1], 12: [-.23, 1.98] }, vecina: { 6: [-.26, 1.73], 12: [-.18, 1.5] } };
+  function observado(d, estaciones, p, ahora = Date.now()) {
+    const H = d.hourly, B = d.base?.p;
+    if (!B?.[2]) return d;
+    [H.precipitation_probability, H.prob6, H.prob12] = B.map(l => [...l]);
+    const l = estaciones.filter(e => e.obs?.estado && ahora - hora(e.obs) < 75 * 6e4 && ahora - hora(e.obs) > -6e5).map(e => ({ k: km(p, e), t: hora(e.obs), si: llueve(e.obs.estado) })).filter(e => e.k <= 32).sort((a, b) => a.k - b.k || b.t - a.t);
+    // Si la más cercana no informa lluvia pero otra a menos de 25 km sí, los datos no alcanzan para corregir.
+    const e = l[0];
+    if (!e || !e.si && l.some(x => x.si && x.k <= 25)) return d;
+    const tabla = e.k <= 5 ? PROPIA : VECINA, tramo = TRAMOS[e.k <= 5 ? "propia" : "vecina"];
+    const suma = (v, x) => { const q = Math.max(.005, Math.min(.995, v / 100)); return Math.round(100 / (1 + Math.exp(-Math.log(q / (1 - q)) - x))); };
+    H.time.forEach((t, i) => {
+      const fin = Date.parse(t + ":00-03:00");
+      if (fin <= ahora) return;
+      const c = tabla[Math.max(1, Math.ceil((fin - e.t) / 36e5))];
+      if (!c) return;
+      const x = c[0] + (e.si ? c[1] : 0), parte = x / (tabla[1][0] + (e.si ? tabla[1][1] : 0));
+      if (B[0][i] != null) H.precipitation_probability[i] = suma(B[0][i], x);
+      for (const [n, l] of [[6, H.prob6], [12, H.prob12]]) if (l[i] != null) l[i] = suma(l[i], (tramo[n][0] + (e.si ? tramo[n][1] : 0)) * parte);
+    });
+    return d;
+  }
   // Temperaturas tal como llegan, para poder corregirlas de nuevo cuando hay una medición nueva.
   function guardar(d, O) {
     const c = d.current, D = d.daily, at = new Map((O?.time || []).map((t, k) => [t, k]));
-    d.base = { h: [...d.hourly.temperature_2m], ic: d.hourly.time.map(t => O?.temperature_2m_icon_global?.[at.get(t)] ?? null), t: c?.temperature_2m, st: c?.apparent_temperature, vi: d.hourly.time.map(t => O?.wind_speed_10m_icon_global?.[at.get(t)] ?? null), hi: [...D.temperature_2m_max], lo: [...D.temperature_2m_min] };
+    d.base = { mm: d.hourly.precipitation && [...d.hourly.precipitation], h: [...d.hourly.temperature_2m], ic: d.hourly.time.map(t => O?.temperature_2m_icon_global?.[at.get(t)] ?? null), t: c?.temperature_2m, st: c?.apparent_temperature, vi: d.hourly.time.map(t => O?.wind_speed_10m_icon_global?.[at.get(t)] ?? null), hi: [...D.temperature_2m_max], lo: [...D.temperature_2m_min] };
   }
   const km = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180)) * 111.2;
   // La corrección de una estación vale entera hasta 3 km y se apaga a los 12: más lejos no mejoró el pronóstico de otras estaciones.
@@ -224,5 +281,5 @@
     if (codigo > 3) return codigo;
     return v.nubes < 80 ? 2 : v.tipo?.fina === false ? 3 : Math.max(codigo, 2);
   }
-  root.Ajuste = { MODELOS, firme, temperatura, actual, visto, ahora, seco, llueve, cielo };
+  root.Ajuste = { MODELOS, firme, observado, temperatura, actual, visto, ahora, seco, llueve, cielo };
 })(globalThis);

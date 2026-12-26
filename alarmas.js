@@ -66,7 +66,7 @@ const Alarmas = (() => {
     const suma = (v, i, h) => { let s = 0; for (let k = i; k < Math.min(i + h, N); k++) s += v[k] ?? 0; return s; };
     const apoyo = (i, h, mm) => { const m = Object.entries(otros?.hourly || {}).filter(([k, v]) => k.startsWith("precipitation") && v.some(x => x != null)); return m.length < 2 || m.filter(([, v]) => suma(v, i, h) >= mm / 2).length >= 2; };
     for (let i = i0; i < N; i++) for (const [h, u] of [[12, U.mm12], [24, U.mm24]]) {
-      const mm = suma(H.precipitation, i, h), k = nivel(mm, u);
+      const mm = suma(f.base?.mm ?? H.precipitation, i, h), k = nivel(mm, u);
       if (k && (!top || k > top.nivel || k == top.nivel && mm > top.mm) && apoyo(i, h, mm)) top = { tipo: "lluvia", nivel: k, mm, desde: at(H.time[i]) - 36e5, hasta: at(H.time[Math.min(i + h, N) - 1]), texto: `Se esperan unos ${n(mm)} mm en ${h} horas.` };
     }
     if (top) out.push(top);

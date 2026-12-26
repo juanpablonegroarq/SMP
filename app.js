@@ -67,6 +67,7 @@ function scene(c, k, seen, D, d0) {
 }
 function render() {
   Ajuste.temperatura(data, corr, smn, cur, air);
+  Ajuste.observado(data, stations(), cur);
   Luna.nubes(data.hourly);
   const c = data.current, H = data.hourly, D = data.daily, seen = Ajuste.visto(sat, cur.sat ?? cur.id, c.is_day);
   // Al abrir sin conexión, las horas ya pasadas no se muestran.
@@ -102,10 +103,11 @@ const dayName = (d, k) => k == 0 ? "Hoy" : k == 1 ? "Mañana" : new Date(d.t + "
 const km = e => Math.hypot(e.lat - cur.lat, (e.lon - cur.lon) * Math.cos(cur.lat * Math.PI / 180)) * 111;
 // Estación más cercana, hasta 100 km: más lejos no representa a la localidad.
 // Estado del cielo que midió el SMN hace menos de 75 minutos a menos de 15 km.
+const stations = () => [...(smn?.estaciones ?? []), ...(air?.aeropuertos ?? []).map(a => ({ lat: a.lat, lon: a.lon, obs: a }))].filter(e => e.obs?.estado);
 const measured = l => {
   const d = e => Math.hypot(e.lat - l.lat, (e.lon - l.lon) * Math.cos(l.lat * Math.PI / 180)) * 111;
   // Se suman los informes de los aeropuertos; si hay dos del mismo lugar, vale el más nuevo.
-  const todas = [...(smn?.estaciones ?? []), ...(air?.aeropuertos ?? []).map(a => ({ lat: a.lat, lon: a.lon, obs: a }))].filter(e => e.obs?.estado);
+  const todas = stations();
   const cerca = todas.filter(e => !todas.some(x => x.obs.hora > e.obs.hora && Math.hypot(x.lat - e.lat, x.lon - e.lon) < .04) && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 75 * 6e4 && d(e) <= 25).sort((a, b) => d(a) - d(b)), e = cerca[0];
   if (!e || d(e) > 15) return;
   // Si la más cercana no informa lluvia pero otra a menos de 25 km sí, no alcanza para decir que no llueve.
@@ -252,10 +254,10 @@ async function load() {
   const me = ++req, id = cur.id, key = "smp:" + id;
   try {
     const at = { latitude: cur.lat, longitude: cur.lon, forecast_days: 8 };
-    const [d, others] = await Promise.all([api({ ...at, current: "temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m", hourly: "temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset" }), api({ ...at, hourly: "precipitation,temperature_2m,wind_speed_10m", models: Ajuste.MODELOS }).catch(e => console.error(e))]);
+    const [d, others, own] = await Promise.all([api({ ...at, current: "temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m", hourly: "temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset" }), api({ ...at, hourly: "precipitation,temperature_2m,wind_speed_10m", models: Ajuste.MODELOS }).catch(e => console.error(e)), fetch("datos/modelo.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null)]);
     if (me != req) return;
     d.daily = Object.fromEntries(Object.entries(d.daily).map(([k, a]) => [k, a.slice(0, 7)]));
-    data = Ajuste.firme(d, others); store.set(key, d); $("note").textContent = ""; render(); Alarmas.pronostico(data, others);
+    data = Ajuste.firme(d, others, own, cur.sat ?? cur.id); store.set(key, d); $("note").textContent = ""; render(); Alarmas.pronostico(data, others);
   } catch (e) {
     if (me != req) return;
     console.error(e); data = store.get(key);

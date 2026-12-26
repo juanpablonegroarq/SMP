@@ -15,9 +15,9 @@ jobs:
       - id: pages
         uses: actions/configure-pages@v6
       - name: Traer los últimos datos publicados, por si una fuente falla
-        run: for f in smn aeropuertos rio satelite camaras correccion alertas cap; do curl -sfL "${{ steps.pages.outputs.base_url }}/datos/$f.json" -o "datos/$f.json" || rm -f "datos/$f.json"; done
+        run: for f in smn aeropuertos rio satelite camaras correccion modelo alertas cap; do curl -sfL "${{ steps.pages.outputs.base_url }}/datos/$f.json" -o "datos/$f.json" || rm -f "datos/$f.json"; done
       - run: |
-          python3 -m pip install --quiet --break-system-packages h5py || true
+          python3 -m pip install --quiet --break-system-packages h5py numpy || true
           python3 scripts/recolectar.py || true
         env: { WINDY_KEY: "${{ secrets.WINDY_KEY }}" }
       - name: Preparar el sitio, con la versión en cada archivo para que los cambios se vean al recargar
