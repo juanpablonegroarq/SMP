@@ -190,8 +190,8 @@ function kind(h) {
   const list = storm ? STORM : RAIN;
   return list[grade(list, amount(h))].slice(1);
 }
-// Color de cada temperatura, en tramos de 2° (más anchos bajo -32°): [desde, color]. Es la escala que eligió Juan Pablo; los tramos de 3° a -6° no se veían en su imagen y están completados. También da el color del número.
-const TEMPS = [[40, "#bf619f"], [38, "#dc5580"], [36, "#dc573e"], [34, "#db4b42"], [32, "#e37949"], [30, "#e68b4a"], [28, "#eda84d"], [26, "#f3bf52"], [24, "#f6d75b"], [22, "#f4e65f"], [20, "#f5ee60"], [18, "#e2e9bd"], [16, "#c8d967"], [14, "#a2c96c"], [12, "#75b360"], [10, "#4e8c59"], [8, "#65957f"], [6, "#6dbb94"], [4, "#70b572"],
+// Color de cada temperatura, en tramos de 2° (más anchos bajo -32°): [desde, color]. Es la escala que eligió Juan Pablo, con los rojos oscuros de la anterior por encima de 34°; los tramos de 3° a -6° no se veían en su imagen y están completados. También da el color del número.
+const TEMPS = [[40, "#5a0a20"], [39, "#680b1e"], [38, "#760c1b"], [37, "#840e19"], [36, "#920f16"], [35, "#a01014"], [34, "#db4b42"], [32, "#e37949"], [30, "#e68b4a"], [28, "#eda84d"], [26, "#f3bf52"], [24, "#f6d75b"], [22, "#f4e65f"], [20, "#f5ee60"], [18, "#e2e9bd"], [16, "#c8d967"], [14, "#a2c96c"], [12, "#75b360"], [10, "#4e8c59"], [8, "#65957f"], [6, "#6dbb94"], [4, "#70b572"],
   [2, "#8fc99d"], [0, "#aedcc4"], [-2, "#c3e6e6"], [-4, "#b0daeb"], [-6, "#9bcbe9"], [-8, "#86bde6"], [-10, "#759fd1"], [-12, "#617bb8"], [-14, "#5562a8"], [-16, "#51559f"], [-18, "#6a549e"], [-20, "#7e569d"], [-22, "#8f569d"], [-24, "#a15aa0"], [-26, "#985099"], [-28, "#884594"], [-30, "#724183"], [-32, "#5a3e6e"], [-35, "#585584"], [-40, "#5a6992"], [-45, "#5a7b9e"], [-50, "#5f8cab"], [-55, "#5f9db6"], [-99, "#63abc1"]];
 function warm(v) {
   const fill = TEMPS.find(t => v >= t[0])[1], [r, g, b] = [1, 3, 5].map(i => (parseInt(fill.slice(i, i + 2), 16) / 255) ** 2.2);
