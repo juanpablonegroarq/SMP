@@ -10,7 +10,7 @@ try {
   if (!r.ok) throw Error("Open-Meteo respondió " + r.status);
   // Si los otros modelos no responden, sale igual con el pronóstico principal.
   const otros = await fetch(Resumen.urlModelos, { signal: AbortSignal.timeout(20000) }).then(x => x.ok ? x.json() : null).catch(() => null);
-  console.log(Resumen.text(Ajuste.firme(await r.json(), otros), { rio }));
+  console.log(Resumen.text(Ajuste.temperatura(Ajuste.firme(await r.json(), otros), leer("correccion.json"), smn, Resumen.lugar), { rio }));
 } catch (e) {
   console.error("Se usa el SMN:", e.message);
   console.log(Resumen.textSmn(smn, { rio }));

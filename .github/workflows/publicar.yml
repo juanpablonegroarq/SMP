@@ -2,7 +2,8 @@ name: Actualizar datos y publicar
 on:
   push: { branches: [main] }
   workflow_dispatch:
-  schedule: [{ cron: "7,27,47 * * * *" }]
+  # Cada 10 minutos: GitHub saltea buena parte de los horarios programados.
+  schedule: [{ cron: "3,13,23,33,43,53 * * * *" }]
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: false }
 jobs:
@@ -14,7 +15,7 @@ jobs:
       - id: pages
         uses: actions/configure-pages@v6
       - name: Traer los últimos datos publicados, por si una fuente falla
-        run: for f in smn rio satelite camaras alertas; do curl -sfL "${{ steps.pages.outputs.base_url }}/datos/$f.json" -o "datos/$f.json" || rm -f "datos/$f.json"; done
+        run: for f in smn rio satelite camaras correccion alertas; do curl -sfL "${{ steps.pages.outputs.base_url }}/datos/$f.json" -o "datos/$f.json" || rm -f "datos/$f.json"; done
       - run: |
           python3 -m pip install --quiet --break-system-packages h5py || true
           python3 scripts/recolectar.py || true

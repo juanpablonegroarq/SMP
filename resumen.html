@@ -19,7 +19,7 @@ const $ = id => document.getElementById(id), json = async u => { const r = await
 const link = () => $("wa").href = "https://wa.me/?text=" + encodeURIComponent($("t").value);
 (async () => {
   const rio = await json("datos/rio.json").catch(() => null); let s;
-  try { const [f, otros] = await Promise.all([json(Resumen.url), json(Resumen.urlModelos).catch(() => null)]); s = Resumen.text(Ajuste.firme(f, otros), { rio }); }
+  try { const [f, otros, corr, smn] = await Promise.all([json(Resumen.url), ...[Resumen.urlModelos, "datos/correccion.json", "datos/smn.json"].map(u => json(u).catch(() => null))]); s = Resumen.text(Ajuste.temperatura(Ajuste.firme(f, otros), corr, smn, Resumen.lugar), { rio }); }
   catch (e) { console.error(e); try { s = Resumen.textSmn(await json("datos/smn.json"), { rio }); } catch (e2) { console.error(e2); $("t").value = "No se pudo obtener el pronóstico. Recargá la página en unos minutos."; return; } }
   $("t").value = s; $("t").readOnly = false; $("copy").disabled = false; $("wa").hidden = false; link();
 })();
