@@ -49,7 +49,7 @@ const amount = h => h.visto ?? h.mm;
 const rainName = (w, h) => w.k == "lluvia" && w.t != "Lluvia helada" && h.c < 95 && amount(h) >= .1 ? kind(h)[0] : w.t;
 function headline(h, raining) {
   const r = nextRain(h.slice(0, 24));
-  return !r ? (raining ? "Más tarde, sin lluvia prevista." : "Sin lluvia prevista en las próximas 24 horas.") : r.i == 0 ? (raining ? "Sigue en las próximas horas." : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
+  return !r ? (raining ? "Más tarde, sin lluvia prevista." : "Sin lluvia prevista en las próximas 24 horas.") : r.i == 0 ? (raining ? (kind(h[1] ?? h[0]) ? "Sigue en las próximas horas." : "Puede seguir en las próximas horas.") : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
 }
 // Cielo animado de la portada, con el tiempo de ahora.
 function scene(c, k, seen, D, d0) {
@@ -74,18 +74,21 @@ function render() {
   // Open-Meteo da la lluvia de la hora anterior: la de las 14 cae entre las 13 y las 14. Por eso se toma la hora siguiente.
   hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j + 1], p12: H.prob12?.[i + j + 1], c: H.weather_code[i + j + 1], mm: H.precipitation?.[i + j + 1], w: H.wind_speed_10m[i + j], d: H.wind_direction_10m[i + j], g: H.wind_gusts_10m?.[i + j + 1] }));
   // Si el satélite ve el cielo despejado o solo cirrus, la lluvia débil prevista para esta hora no se muestra.
-  const w = wx(Ajuste.ahora(c.weather_code, seen, Rayos.cerca(cur), hours[0]?.mm, measured(cur)));
+  const code = Ajuste.ahora(c.weather_code, seen, Rayos.cerca(cur), hours[0]?.mm, measured(cur)), w = wx(code);
   if (Ajuste.seco(seen) && hours[0]?.c > 50 && !(hours[0].mm >= 1)) Object.assign(hours[0], { c: Ajuste.ahora(0, seen), mm: 0 });
   // Si llueve, el grado de esta hora es el que informa el aeropuerto más cercano.
   const obs = airRain(cur);
   if (obs && ["lluvia", "rayo"].includes(w.k) && hours[0]) hours[0].visto = obs.lluvia;
+  const luego = headline(hours, ["lluvia", "nieve", "rayo"].includes(w.k));
+  // Si llueve ahora pero el pronóstico da seca la hora que empieza, el círculo muestra igual la lluvia de este momento.
+  if (["lluvia", "nieve", "rayo"].includes(w.k) && hours[0] && (!kind(hours[0]) || !(hours[0].mm >= .1))) Object.assign(hours[0], { c: hours[0].c > 50 ? hours[0].c : code, mm: Math.max(hours[0].mm ?? 0, .1) });
   const d0 = D.time.indexOf(nowKey.slice(0, 10));
   if (!hours.length || d0 < 0) return false;
   $("hero").className = { lluvia: "agua", nieve: "gris", rayo: "agua", nube: "gris", niebla: "gris" }[w.k] || (c.is_day ? "" : "noche");
   if (!c.is_day && $("hero").className != "noche") $("hero").className += " oscuro";
   $("sky").innerHTML = icon(w.k, c.is_day);
   $("temp").textContent = n(c.temperature_2m) + "°"; $("sens").textContent = `Sensación ${n(c.apparent_temperature)}°`; ring();
-  $("say").textContent = rainName(w, hours[0]) + ". " + headline(hours, ["lluvia", "nieve", "rayo"].includes(w.k));
+  $("say").textContent = rainName(w, hours[0]) + ". " + luego;
   $("meta").textContent = `Datos de las ${c.time.slice(11, 16)}.`;
   const dir = ["norte","noreste","este","sudeste","sur","sudoeste","oeste","noroeste"][Math.round(c.wind_direction_10m / 45) % 8];
   $("facts").innerHTML = [["Viento del " + dir, n(c.wind_speed_10m) + " km/h"], ["Ráfagas", n(c.wind_gusts_10m) + " km/h"], ["Humedad", n(c.relative_humidity_2m) + " %"], ["Presión", n(c.pressure_msl) + " hPa"], ["UV máximo de hoy", n(D.uv_index_max[d0])], ["Sale y se pone el sol", D.sunrise[d0].slice(11, 16) + " a " + D.sunset[d0].slice(11, 16)]].map(f => `<div><b>${f[1]}</b><span>${f[0]}</span></div>`).join("");
