@@ -74,28 +74,46 @@
     const l = ahora - Date.parse(corr?.actualizado) < 10 * 864e5 ? pesos(p, corr.estaciones.filter(e => e[serie])).map(([w, e]) => [w, e[serie]]) : [], w = Math.max(1, l.reduce((s, x) => s + x[0], 0));
     return h => l.reduce((s, x) => s + x[0] * (x[1][h] ?? 0), 0) / w;
   }
-  // Última medición del SMN que sirve para el lugar.
-  function medicion(smn, p, ahora) {
-    const hora = e => Date.parse(e.obs.hora + ":00-03:00"), l = (smn?.estaciones || []).filter(e => e.obs?.temp != null && ahora - hora(e) < 4 * 36e5 && ahora - hora(e) > -6e5), nueva = Math.max(...l.map(hora));
-    // Si al observatorio le falta más de una hora de datos, se usa la estación más cercana que esté al día.
-    const c = pesos(p, l), [w, e] = (c.length == 1 && nueva - hora(c[0][1]) > 36e5 ? pesos({ lat: p.lat, lon: p.lon }, l) : c).sort((a, b) => b[0] - a[0])[0] || [];
-    return e && { t: hora(e), temp: e.obs.temp, w };
+  const hora = o => Date.parse(o.hora + ":00-03:00");
+  // Temperatura de una estación del SMN según los aeropuertos: la del propio aeropuerto, si está ahí, o el promedio de los
+  // cercanos más la diferencia habitual a esa hora (saltos, en datos/correccion.json).
+  function porAire(e, corr, air, ahora) {
+    const l = (air?.aeropuertos || []).filter(a => a.temp != null && ahora - hora(a) < 75 * 6e4 && ahora - hora(a) > -6e5), propio = l.find(a => km(a, e) < 4);
+    if (propio) return { t: hora(propio), temp: propio.temp, propio: true };
+    const saltos = corr?.estaciones.find(x => x.saltos && km(x, e) < 4)?.saltos, c = saltos ? l.filter(a => saltos[a.nombre]?.[+a.hora.slice(11, 13)] != null) : [];
+    if (!c.length) return null;
+    return { t: Math.max(...c.map(hora)), temp: c.reduce((s, a) => s + a.temp + saltos[a.nombre][+a.hora.slice(11, 13)], 0) / c.length };
   }
+  // Última medición del SMN que sirve para el lugar y, si hay informes de aeropuertos más nuevos, la temperatura que indican.
+  function medicion(smn, p, ahora, corr, air) {
+    const l = (smn?.estaciones || []).map(e => {
+      const t = e.obs?.temp == null ? 0 : hora(e.obs), sirve = ahora - t < 4 * 36e5 && ahora - t > -6e5, aire = porAire(e, corr, air, ahora);
+      return { lat: e.lat, lon: e.lon, t: sirve ? t : null, temp: sirve ? e.obs.temp : null, aire: aire && !(sirve && aire.t <= t) ? aire : null };
+    }).filter(e => e.t || e.aire), nueva = Math.max(...l.map(e => e.t || 0));
+    // Si al observatorio le falta más de una hora de datos y no hay aeropuertos, se usa la estación más cercana que esté al día.
+    const c = pesos(p, l), [w, e] = (c.length == 1 && !c[0][1].aire && nueva - c[0][1].t > 36e5 ? pesos({ lat: p.lat, lon: p.lon }, l) : c).sort((a, b) => b[0] - a[0])[0] || [];
+    return e && { ...e, w };
+  }
+  // Cuánto pesan los aeropuertos frente a la última medición: más cuanto más vieja es. Medido del 26/11 al 25/12/2026, con la medición atrasada
+  // 3 horas: el error medio baja de 0,9° a 0,5° en Villa Ortúzar, de 1,2° a 0,8° en Córdoba y de 1,1° a 0,7° en Mendoza.
+  const pesoAire = m => { const h = m.t ? (m.aire.t - m.t) / 36e5 : 9; return Math.max(m.aire.propio ? Math.min(1, h) : 0, h < 1 ? h / 2 : Math.min(.75, .5 + (h - 1) / 8)); };
   const apaga = ms => Math.exp(-Math.max(0, ms - 72e5) / 108e5);
   // Temperatura: promedio de los modelos europeo (ECMWF) y alemán (ICON), menos el error medio de la estación cercana y llevada a la última medición del SMN. El SMN mide cada hora: la diferencia se mantiene entera durante 2 horas, hasta la medición siguiente, y después se apaga en unas 3.
   // Medido con lo pronosticado un día antes, del 24/10 al 24/12/2026: el error medio baja de 1,7° a 1,1° en Villa Ortúzar y de 1,4° a 1,1° en Aeroparque.
-  function temperatura(d, corr, smn, p, ahora = Date.now()) {
+  function temperatura(d, corr, smn, p, air, ahora = Date.now()) {
     const B = d.base, H = d.hourly, D = d.daily, c = d.current;
     if (!B || !p) return d;
     // En Brasil no hay mediciones con qué comprobarlo: queda el modelo principal.
     const mezcla = p.lat < -20 && B.ic.filter(x => x != null).length > 24, dos = sesgo(corr, p, "mezcla", ahora), uno = sesgo(corr, p, "ecmwf", ahora), at = H.time.map(t => Date.parse(t + ":00-03:00"));
     const v = B.h.map((x, i) => x == null ? null : mezcla && B.ic[i] != null ? (x + B.ic[i]) / 2 - dos(+H.time[i].slice(11, 13)) : x - uno(+H.time[i].slice(11, 13)));
     const valor = (l, t) => { const i = Math.floor((t - at[0]) / 36e5), f = (t - at[i]) / 36e5; return l[i] == null ? null : l[i + 1] == null ? l[i] : l[i] + f * (l[i + 1] - l[i]); };
-    const m = medicion(smn, p, ahora), previsto = m && valor(v, m.t), resto = previsto == null ? 0 : Math.max(-6, Math.min(6, m.temp - previsto)) * m.w;
-    const extra = t => resto && t >= m.t ? resto * apaga(t - m.t) : 0;
+    const m = medicion(smn, p, ahora, corr, air), falta = (temp, t) => { const x = valor(v, t); return x == null ? 0 : Math.max(-6, Math.min(6, temp - x)); };
+    const resto = m?.t ? falta(m.temp, m.t) : 0, sin = t => m?.t && t >= m.t ? resto * apaga(t - m.t) : 0;
+    const a0 = m?.aire, r0 = a0 ? sin(a0.t) + pesoAire(m) * (falta(a0.temp, a0.t) - sin(a0.t)) : 0;
+    const extra = t => !m ? 0 : m.w * (a0 && t > a0.t - 36e5 ? r0 * apaga(t - a0.t) : sin(t));
     H.temperature_2m = v.map((x, i) => x == null ? null : Math.round((x + extra(at[i])) * 10) / 10);
     if (c && B.t != null) {
-      const t = Date.parse(c.time + ":00-03:00"), a = valor(v, t), b = valor(B.h, t), q = a == null || b == null ? 0 : a - b + extra(m ? Math.max(t, m.t) : t);
+      const t = Date.parse(c.time + ":00-03:00"), a = valor(v, t), b = valor(B.h, t), q = a == null || b == null ? 0 : a - b + extra(m ? Math.max(t, a0?.t ?? m.t) : t);
       c.temperature_2m = Math.round((B.t + q) * 10) / 10; if (B.st != null) c.apparent_temperature = Math.round((B.st + q) * 10) / 10;
     }
     D.time.forEach((t, j) => {
@@ -108,9 +126,11 @@
     return d;
   }
   // Temperatura de ahora para el listado de localidades, que no pide el pronóstico por hora.
-  function actual(c, corr, smn, p, ahora = Date.now()) {
-    const t = c.temperature_2m - sesgo(corr, p, "ecmwf", ahora)(+c.time.slice(11, 13)), m = medicion(smn, p, ahora);
-    return m ? t + (m.temp - t) * m.w * apaga(ahora - m.t) : t;
+  function actual(c, corr, smn, p, air, ahora = Date.now()) {
+    const t = c.temperature_2m - sesgo(corr, p, "ecmwf", ahora)(+c.time.slice(11, 13)), m = medicion(smn, p, ahora, corr, air);
+    if (!m) return t;
+    const a = m.t ? t + (m.temp - t) * apaga(ahora - m.t) : t;
+    return t + m.w * (a + (m.aire ? pesoAire(m) * (m.aire.temp - a) : 0) - t);
   }
   // Tipo de nube según la presión en su tope (hPa) y su espesor óptico, con los límites del proyecto ISCCP de la NASA.
   // Es el tipo más parecido a lo que se ve desde arriba: una nube alta puede tapar otras más bajas.

@@ -77,7 +77,7 @@ export default {
       if (!r.ok) throw Error("la fuente respondió " + r.status);
       const ultimo = {};
       for (const x of await r.json()) if (AEROPUERTOS[x.icaoId] && x.obsTime > (ultimo[x.icaoId]?.obsTime ?? 0)) ultimo[x.icaoId] = x;
-      const aeropuertos = Object.entries(ultimo).map(([k, x]) => ({ nombre: AEROPUERTOS[k], lat: x.lat, lon: x.lon, hora: hora(x.obsTime * 1000), ...leer(x.rawOb) }));
+      const aeropuertos = Object.entries(ultimo).map(([k, x]) => ({ nombre: AEROPUERTOS[k], lat: x.lat, lon: x.lon, hora: hora(x.obsTime * 1000), temp: Number.isFinite(x.temp) ? x.temp : null, ...leer(x.rawOb) }));
       if (!aeropuertos.length) throw Error("no llegó ningún informe");
       return responder({ actualizado: hora(Date.now()) + "-03:00", aeropuertos });
     } catch (e) {

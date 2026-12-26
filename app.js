@@ -64,7 +64,7 @@ function scene(c, k, seen, D, d0) {
   Cielo.mostrar({ luz, tibio, cubierto: k == "nube", cielo, tipo, nubes: seen?.nubes ?? [0, 25, 55, 100][code] ?? 100, fuerza, viento: c.wind_speed_10m ?? 0, dir: c.wind_direction_10m ?? 90, dia: !!c.is_day, hora: Math.max(0, Math.min(1, hora)) });
 }
 function render() {
-  Ajuste.temperatura(data, corr, smn, cur);
+  Ajuste.temperatura(data, corr, smn, cur, air);
   Luna.nubes(data.hourly);
   const c = data.current, H = data.hourly, D = data.daily, seen = Ajuste.visto(sat, cur.sat ?? cur.id, c.is_day);
   // Al abrir sin conexión, las horas ya pasadas no se muestran.
@@ -264,7 +264,7 @@ async function load() {
   }
 }
 function drawZones(now) {
-  $("zones").innerHTML = zones.map(z => `<div><h3>${z}</h3>${LOCALIDADES.map((l, i) => { const c = now?.[i]?.current, code = c && Ajuste.ahora(c.weather_code > 50 && c.weather_code < 58 && c.precipitation < .1 ? Ajuste.cielo(c.cloud_cover) : c.weather_code, Ajuste.visto(sat, l.id, c.is_day), Rayos.cerca(l), c.precipitation * 4, measured(l)); return l.zona != z ? "" : `<a href="${l.id}/" data-id="${l.id}"${l == cur ? ' aria-current="true"' : ""}><span>${l.nombre}</span>${c ? svg(code, c.is_day) : ""}<b>${c ? n(l == cur && data ? data.current.temperature_2m : Ajuste.actual(c, corr, smn, l)) + "°" : "–"}</b></a>`; }).join("")}</div>`).join("");
+  $("zones").innerHTML = zones.map(z => `<div><h3>${z}</h3>${LOCALIDADES.map((l, i) => { const c = now?.[i]?.current, code = c && Ajuste.ahora(c.weather_code > 50 && c.weather_code < 58 && c.precipitation < .1 ? Ajuste.cielo(c.cloud_cover) : c.weather_code, Ajuste.visto(sat, l.id, c.is_day), Rayos.cerca(l), c.precipitation * 4, measured(l)); return l.zona != z ? "" : `<a href="${l.id}/" data-id="${l.id}"${l == cur ? ' aria-current="true"' : ""}><span>${l.nombre}</span>${c ? svg(code, c.is_day) : ""}<b>${c ? n(l == cur && data ? data.current.temperature_2m : Ajuste.actual(c, corr, smn, l, air)) + "°" : "–"}</b></a>`; }).join("")}</div>`).join("");
 }
 let now, corr, zoneTick = 0;
 // Una consulta por localidad: se repite cada media hora para no agotar el límite diario de Open-Meteo.

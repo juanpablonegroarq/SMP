@@ -538,7 +538,7 @@ def aeropuertos():
     lista = []
     for k, x in ultimo.items():
         estado, agua = leer_metar(x["rawOb"].removeprefix("METAR ").removeprefix("SPECI ").replace(" COR ", " "))
-        lista.append({"nombre": AEROPUERTOS[k], "lat": x["lat"], "lon": x["lon"], "hora": dt.datetime.fromtimestamp(x["obsTime"], AR).strftime("%Y-%m-%dT%H:%M"), "estado": estado, "lluvia": agua})
+        lista.append({"nombre": AEROPUERTOS[k], "lat": x["lat"], "lon": x["lon"], "hora": dt.datetime.fromtimestamp(x["obsTime"], AR).strftime("%Y-%m-%dT%H:%M"), "temp": x.get("temp"), "estado": estado, "lluvia": agua})
     if not lista:
         raise RuntimeError("no llegó ningún informe")
     return {"aeropuertos": lista}
@@ -588,6 +588,29 @@ HORARIAS = [
 ]
 
 
+# Aeropuerto de cada estación que está en uno, con el nombre que lleva en AEROPUERTOS
+AIRE = {"AEROPARQUE AERO": "Aeroparque", "SAN FERNANDO AERO": "San Fernando", "EL PALOMAR AERO": "El Palomar", "MARIANO MORENO AERO": "Mariano Moreno", "MORON AERO": "Morón",
+        "EZEIZA AERO": "Ezeiza", "LA PLATA AERO": "La Plata", "CORDOBA AERO": "Córdoba", "MENDOZA AERO": "Mendoza", "JUJUY AERO": "Jujuy", "CORRIENTES AERO": "Corrientes",
+        "RESISTENCIA AERO": "Resistencia", "SAUCE VIEJO AERO": "Santa Fe", "PARANA AERO": "Paraná"}
+
+
+def saltos(medido, nombre, lat, lon):
+    """Cuánto más marca la estación que cada aeropuerto a menos de 35 km, por hora del día."""
+    salida = {}
+    for otra, a, b in HORARIAS:
+        if otra == nombre or otra not in AIRE or math.hypot(lat - a, (lon - b) * math.cos(math.radians(lat))) * 111.2 > 35:
+            continue
+        horas = [[] for _ in range(24)]
+        for (n, t), v in medido.items():
+            if n == otra and (nombre, t) in medido:
+                for x in (-1, 0, 1):
+                    horas[(int(t[11:13]) + x) % 24].append(medido[nombre, t] - v)
+        # Algunas estaciones no miden de noche: esas horas quedan sin dato.
+        if any(len(h) >= 15 for h in horas):
+            salida[AIRE[otra]] = [round(sum(h) / (len(h) + 6), 2) if len(h) >= 15 else None for h in horas]
+    return salida
+
+
 def correccion(dias=30):
     """Error medio del pronóstico de temperatura hecho un día antes, por estación y hora del día, en los últimos 30 días. Se calcula una vez por día."""
     from concurrent.futures import ThreadPoolExecutor
@@ -595,7 +618,7 @@ def correccion(dias=30):
     ahora = dt.datetime.now(AR)
     try:
         previo = json.loads((DATOS / "correccion.json").read_text(encoding="utf-8"))
-        if previo.get("pedidas") == len(HORARIAS) and ahora - dt.datetime.fromisoformat(previo["actualizado"]) < dt.timedelta(hours=20):
+        if previo.get("pedidas") == len(HORARIAS) and any("saltos" in e for e in previo["estaciones"]) and ahora - dt.datetime.fromisoformat(previo["actualizado"]) < dt.timedelta(hours=20):
             return previo
     except (OSError, ValueError, KeyError):
         pass
@@ -633,7 +656,7 @@ def correccion(dias=30):
         # Con pocas mediciones se corrige menos.
         media = {s: [round(sum(e) / (len(e) + 6), 2) if len(e) >= 15 else 0 for e in l] for s, l in errores.items()}
         if any(media["mezcla"]):
-            salida.append({"nombre": nombre, "lat": lat, "lon": lon, **media})
+            salida.append({"nombre": nombre, "lat": lat, "lon": lon, **media, **({"saltos": s} if (s := saltos(medido, nombre, lat, lon)) else {})})
     if not salida:
         raise RuntimeError("no se pudo comparar ninguna estación")
     return {"pedidas": len(HORARIAS), "estaciones": salida}
