@@ -180,7 +180,7 @@ function warm(v) {
 }
 // Anillo de la portada: una vuelta son 12 horas. Afuera, una barra por hora: el color es la intensidad y el largo, los milímetros.
 // Adentro, la línea blanca de cada hora se llena según la probabilidad. Después, las horas, como en un reloj, y en el borde, la temperatura de cada una.
-// El tramo de cada hora está centrado en su número en todos los anillos: el de las 21 es la lluvia de 21 a 22 y la temperatura de las 21.
+// En los anillos de lluvia y temperatura, el tramo de cada hora va desde su número hasta el de la siguiente.
 function ring() {
   const list = hours.slice(0, 12), ok = list.length == 12 && list.every(h => h.mm != null), hh = j => list[j].t.slice(11, 13) + " h", wet = ok && list.some(kind);
   $("total").textContent = wet ? `${mm(list.reduce((s, h) => s + h.mm, 0))} mm en 12 h` : "";
@@ -188,13 +188,13 @@ function ring() {
   const at = (r, deg) => { const a = (deg - 90) * Math.PI / 180; return [180 + r * Math.cos(a), 180 + r * Math.sin(a)].map(v => v.toFixed(1)); };
   const arc = (r, a, b) => `M${at(r, a)}A${r} ${r} 0 0 1 ${at(r, b)}`, R = 108;
   const bars = list.map((h, j) => {
-    const r = kind(h), out = R + (r ? 6 + 34 * Math.min(1, Math.sqrt(h.mm / 15)) : 8), a = j * 30 - 14, b = a + 28;
-    return `<path d="${arc(out, a, b)}L${at(R, b)}A${R} ${R} 0 0 0 ${at(R, a)}Z" ${r ? `fill="${r[1]}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"` : 'fill="#fff" opacity=".28"'}/><g fill="none" stroke="#fff" stroke-width="6"><path opacity=".25" d="${arc(99, a, b)}"/>${h.p > 0 ? `<path d="${arc(99, a, a + 28 * h.p / 100)}"/>` : ""}</g>`;
+    const r = kind(h), out = R + (r ? 6 + 34 * Math.min(1, Math.sqrt(h.mm / 15)) : 8), a = j * 30 + 1.5, b = a + 27;
+    return `<path d="${arc(out, a, b)}L${at(R, b)}A${R} ${R} 0 0 0 ${at(R, a)}Z" ${r ? `fill="${r[1]}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"` : 'fill="#fff" opacity=".28"'}/><g fill="none" stroke="#fff" stroke-width="6"><path opacity=".25" d="${arc(99, a, b)}"/>${h.p > 0 ? `<path d="${arc(99, a, a + 27 * h.p / 100)}"/>` : ""}</g>`;
   }).join("");
   const heat = list.map((h, j) => {
     if (h.v == null) return "";
-    const [fill, ink] = warm(Math.round(h.v)), [x, y] = at(192, j * 30);
-    return `<path fill="none" stroke="${fill}" stroke-width="24" d="${arc(192, j * 30 - 14, j * 30 + 14)}"/><text class="t" fill="${ink}" text-anchor="middle" x="${x}" y="${y}" dy=".36em">${n(h.v)}°</text>`;
+    const [fill, ink] = warm(Math.round(h.v)), [x, y] = at(192, j * 30 + 15);
+    return `<path fill="none" stroke="${fill}" stroke-width="24" d="${arc(192, j * 30 + 1.5, j * 30 + 28.5)}"/><text class="t" fill="${ink}" text-anchor="middle" x="${x}" y="${y}" dy=".36em">${n(h.v)}°</text>`;
   }).join("");
   $("anillo").innerHTML = `<title>Temperatura de las próximas 12 horas: ${list.map((h, j) => `${hh(j)}, ${n(h.v)}°`).join("; ")}. Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${heat}${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/><g text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${hh(j).slice(0, 2)}</text>`; }).join("")}</g>`;
 }
