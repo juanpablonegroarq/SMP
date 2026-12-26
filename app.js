@@ -319,7 +319,7 @@ function locate(silent) {
   }, { maximumAge: 5 * 60e3, timeout: 15000 });
 }
 // Dirección del servicio en vivo (cloudflare/worker.js), sin barra final. Si está vacía o falla, se usan los archivos publicados.
-const LIVE = "";
+const LIVE = "https://smp-aeropuertos.juanpablonegroarq.workers.dev";
 async function loadAir() {
   for (const url of [LIVE, "datos/aeropuertos.json"]) if (url) try {
     const r = await fetch(url, { cache: "no-cache", signal: AbortSignal.timeout(6000) });
