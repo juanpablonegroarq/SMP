@@ -132,8 +132,9 @@
   function viento(d, corr, p, ahora) {
     const B = d.base, H = d.hourly, c = d.current, W = H.wind_speed_10m;
     if (!W || !B.vi || !(p.lat < -20) || B.vi.filter(x => x != null).length < 25) return;
-    const l = ahora - Date.parse(corr?.actualizado) < 10 * 864e5 ? corr.estaciones.filter(e => e.viento).map(e => [peso(km(p, e)), e.viento]).filter(x => x[0] > 0) : [], w = Math.max(1, l.reduce((s, x) => s + x[0], 0));
-    const f = h => 1 + l.reduce((s, x) => s + x[0] * (x[1][h] - 1), 0) / w;
+    // El viento cambia mucho de un lugar a otro: manda la estación más cercana, y las demás pesan según el cuadrado de la distancia.
+    const l = ahora - Date.parse(corr?.actualizado) < 10 * 864e5 ? corr.estaciones.filter(e => e.viento && peso(km(p, e)) > 0).map(e => [1 / (km(p, e) ** 2 + 1), e.viento, peso(km(p, e))]) : [];
+    const w = l.reduce((s, x) => s + x[0], 0), f = h => l.length ? 1 + Math.max(...l.map(x => x[2])) * l.reduce((s, x) => s + x[0] * (x[1][h] - 1), 0) / w : 1;
     H.viento = W.map((x, i) => x == null ? null : B.vi[i] == null ? x : Math.round((x + B.vi[i]) / 2 * f(+H.time[i].slice(11, 13)) * 10) / 10);
     if (c?.wind_speed_10m == null) return;
     const i = H.time.findLastIndex(t => t <= c.time);
