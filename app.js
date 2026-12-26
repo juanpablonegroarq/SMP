@@ -190,12 +190,12 @@ function kind(h) {
   const list = storm ? STORM : RAIN;
   return list[grade(list, amount(h))].slice(1);
 }
-// Color de cada temperatura: celeste bajo cero y, desde 0°, de verde muy claro a bordó (40° o más), con los tonos intermedios. También da el color del número.
-const TEMPS = [[-5, "#6cc3f5"], [-1, "#d2f0ff"], [0, "#dcf8c6"], [5, "#dcf8c6"], [12, "#4fbf4a"], [18, "#ffdc32"], [24, "#ff9628"], [30, "#e62d1e"], [35, "#a01014"], [40, "#5a0a20"]];
+// Color de cada temperatura, en tramos de 2° (más anchos bajo -32°): [desde, color]. Es la escala que eligió Juan Pablo; los tramos de 3° a -6° no se veían en su imagen y están completados. También da el color del número.
+const TEMPS = [[40, "#bf619f"], [38, "#dc5580"], [36, "#dc573e"], [34, "#db4b42"], [32, "#e37949"], [30, "#e68b4a"], [28, "#eda84d"], [26, "#f3bf52"], [24, "#f6d75b"], [22, "#f4e65f"], [20, "#f5ee60"], [18, "#e2e9bd"], [16, "#c8d967"], [14, "#a2c96c"], [12, "#75b360"], [10, "#4e8c59"], [8, "#65957f"], [6, "#6dbb94"], [4, "#70b572"],
+  [2, "#8fc99d"], [0, "#aedcc4"], [-2, "#c3e6e6"], [-4, "#b0daeb"], [-6, "#9bcbe9"], [-8, "#86bde6"], [-10, "#759fd1"], [-12, "#617bb8"], [-14, "#5562a8"], [-16, "#51559f"], [-18, "#6a549e"], [-20, "#7e569d"], [-22, "#8f569d"], [-24, "#a15aa0"], [-26, "#985099"], [-28, "#884594"], [-30, "#724183"], [-32, "#5a3e6e"], [-35, "#585584"], [-40, "#5a6992"], [-45, "#5a7b9e"], [-50, "#5f8cab"], [-55, "#5f9db6"], [-99, "#63abc1"]];
 function warm(v) {
-  const k = TEMPS.findIndex(t => v < t[0]), [a, b] = k < 0 ? [TEMPS.at(-1), TEMPS.at(-1)] : [TEMPS[Math.max(0, k - 1)], TEMPS[k]], q = a == b ? 0 : (v - a[0]) / (b[0] - a[0]);
-  const c = [1, 3, 5].map(i => { const x = parseInt(a[1].slice(i, i + 2), 16), y = parseInt(b[1].slice(i, i + 2), 16); return Math.round(x + (y - x) * q); });
-  return [`rgb(${c})`, v < 27 ? "#10253a" : "#fff"];
+  const fill = TEMPS.find(t => v >= t[0])[1], [r, g, b] = [1, 3, 5].map(i => (parseInt(fill.slice(i, i + 2), 16) / 255) ** 2.2);
+  return [fill, .2126 * r + .7152 * g + .0722 * b > .2 ? "#10253a" : "#fff"];
 }
 // Anillo de la portada: una vuelta son 12 horas. Afuera, una barra por hora: el color es la intensidad y el largo, los milímetros.
 // Adentro, la línea blanca de cada hora se llena según la probabilidad. Después, las horas, como en un reloj, y en el borde, la temperatura de cada una.
