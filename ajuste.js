@@ -60,7 +60,7 @@
   // Temperaturas tal como llegan, para poder corregirlas de nuevo cuando hay una medición nueva.
   function guardar(d, O) {
     const c = d.current, D = d.daily, at = new Map((O?.time || []).map((t, k) => [t, k]));
-    d.base = { h: [...d.hourly.temperature_2m], ic: d.hourly.time.map(t => O?.temperature_2m_icon_global?.[at.get(t)] ?? null), t: c?.temperature_2m, st: c?.apparent_temperature, hi: [...D.temperature_2m_max], lo: [...D.temperature_2m_min] };
+    d.base = { h: [...d.hourly.temperature_2m], ic: d.hourly.time.map(t => O?.temperature_2m_icon_global?.[at.get(t)] ?? null), t: c?.temperature_2m, st: c?.apparent_temperature, vi: d.hourly.time.map(t => O?.wind_speed_10m_icon_global?.[at.get(t)] ?? null), hi: [...D.temperature_2m_max], lo: [...D.temperature_2m_min] };
   }
   const km = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180)) * 111.2;
   // La corrección de una estación vale entera hasta 3 km y se apaga a los 12: más lejos no mejoró el pronóstico de otras estaciones.
@@ -103,6 +103,7 @@
   function temperatura(d, corr, smn, p, air, ahora = Date.now()) {
     const B = d.base, H = d.hourly, D = d.daily, c = d.current;
     if (!B || !p) return d;
+    viento(d, corr, p, ahora);
     // En Brasil no hay mediciones con qué comprobarlo: queda el modelo principal.
     const mezcla = p.lat < -20 && B.ic.filter(x => x != null).length > 24, dos = sesgo(corr, p, "mezcla", ahora), uno = sesgo(corr, p, "ecmwf", ahora), at = H.time.map(t => Date.parse(t + ":00-03:00"));
     const v = B.h.map((x, i) => x == null ? null : mezcla && B.ic[i] != null ? (x + B.ic[i]) / 2 - dos(+H.time[i].slice(11, 13)) : x - uno(+H.time[i].slice(11, 13)));
@@ -124,6 +125,19 @@
       D.temperature_2m_min[j] = Math.round((mn(H.temperature_2m) + B.lo[j] - mn(B.h)) * 10) / 10;
     });
     return d;
+  }
+  // Viento sostenido para mostrar: promedio de ECMWF e ICON, por cuánto sopla de verdad en la estación cercana a esa hora del día.
+  // Medido del 26/11 al 25/12/2026 con lo pronosticado un día antes: el error medio baja de 4,2 a 2,8 km/h en Villa Ortúzar, de 5,7 a 4,0 en San Fernando y de 5,4 a 4,2 en Mar del Plata.
+  // Va aparte, en "viento": las alarmas, el río y las ráfagas siguen con el pronóstico sin corregir. En toda CABA no vale el observatorio, porque la costa es más ventosa.
+  function viento(d, corr, p, ahora) {
+    const B = d.base, H = d.hourly, c = d.current, W = H.wind_speed_10m;
+    if (!W || !B.vi || !(p.lat < -20) || B.vi.filter(x => x != null).length < 25) return;
+    const l = ahora - Date.parse(corr?.actualizado) < 10 * 864e5 ? corr.estaciones.filter(e => e.viento).map(e => [peso(km(p, e)), e.viento]).filter(x => x[0] > 0) : [], w = Math.max(1, l.reduce((s, x) => s + x[0], 0));
+    const f = h => 1 + l.reduce((s, x) => s + x[0] * (x[1][h] - 1), 0) / w;
+    H.viento = W.map((x, i) => x == null ? null : B.vi[i] == null ? x : Math.round((x + B.vi[i]) / 2 * f(+H.time[i].slice(11, 13)) * 10) / 10);
+    if (c?.wind_speed_10m == null) return;
+    const i = H.time.findLastIndex(t => t <= c.time);
+    c.viento = B.vi[i] == null ? c.wind_speed_10m : Math.round((c.wind_speed_10m + B.vi[i]) / 2 * f(+c.time.slice(11, 13)) * 10) / 10;
   }
   // Temperatura de ahora para el listado de localidades, que no pide el pronóstico por hora.
   function actual(c, corr, smn, p, air, ahora = Date.now()) {

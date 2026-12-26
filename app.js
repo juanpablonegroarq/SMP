@@ -61,7 +61,7 @@ function scene(c, k, seen, D, d0) {
   // Minutos desde el amanecer y desde el atardecer: el cielo cambia de color de 35 minutos antes a una hora después, y al revés.
   const rampa = (x, p, q) => Math.max(0, Math.min(1, (x - p) / (q - p))), luz = m < (a + b) / 2 ? rampa(m - a, -35, 45) : rampa(b - m, -35, 45);
   const d = m < (a + b) / 2 ? m - a : b - m, tibio = d < 5 ? rampa(d, -45, 0) : 1 - rampa(d, 15, 75);
-  Cielo.mostrar({ luz, tibio, cubierto: k == "nube", cielo, tipo, nubes: seen?.nubes ?? [0, 25, 55, 100][code] ?? 100, fuerza, viento: c.wind_speed_10m ?? 0, dir: c.wind_direction_10m ?? 90, dia: !!c.is_day, hora: Math.max(0, Math.min(1, hora)) });
+  Cielo.mostrar({ luz, tibio, cubierto: k == "nube", cielo, tipo, nubes: seen?.nubes ?? [0, 25, 55, 100][code] ?? 100, fuerza, viento: c.viento ?? c.wind_speed_10m ?? 0, dir: c.wind_direction_10m ?? 90, dia: !!c.is_day, hora: Math.max(0, Math.min(1, hora)) });
 }
 function render() {
   Ajuste.temperatura(data, corr, smn, cur, air);
@@ -72,7 +72,7 @@ function render() {
   let i = H.time.findIndex(t => t.slice(0, 13) >= nowKey);
   if (i < 0) i = H.time.length;
   // Open-Meteo da la lluvia de la hora anterior: la de las 14 cae entre las 13 y las 14. Por eso se toma la hora siguiente.
-  hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j + 1], p12: H.prob12?.[i + j + 1], c: H.weather_code[i + j + 1], mm: H.precipitation?.[i + j + 1], w: H.wind_speed_10m[i + j], d: H.wind_direction_10m[i + j], g: H.wind_gusts_10m?.[i + j + 1] }));
+  hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j + 1], p12: H.prob12?.[i + j + 1], c: H.weather_code[i + j + 1], mm: H.precipitation?.[i + j + 1], w: H.wind_speed_10m[i + j], vto: (H.viento ?? H.wind_speed_10m)[i + j], d: H.wind_direction_10m[i + j], g: H.wind_gusts_10m?.[i + j + 1] }));
   // Si el satélite ve el cielo despejado o solo cirrus, la lluvia débil prevista para esta hora no se muestra.
   const code = Ajuste.ahora(c.weather_code, seen, Rayos.cerca(cur), hours[0]?.mm, measured(cur)), w = wx(code);
   if (Ajuste.seco(seen) && hours[0]?.c > 50 && !(hours[0].mm >= 1)) Object.assign(hours[0], { c: Ajuste.ahora(0, seen), mm: 0 });
@@ -91,7 +91,7 @@ function render() {
   $("say").textContent = rainName(w, hours[0]) + ". " + luego;
   $("meta").textContent = `Datos de las ${c.time.slice(11, 16)}.`;
   const dir = ["norte","noreste","este","sudeste","sur","sudoeste","oeste","noroeste"][Math.round(c.wind_direction_10m / 45) % 8];
-  $("facts").innerHTML = [["Viento del " + dir, n(c.wind_speed_10m) + " km/h"], ["Ráfagas", n(c.wind_gusts_10m) + " km/h"], ["Humedad", n(c.relative_humidity_2m) + " %"], ["Presión", n(c.pressure_msl) + " hPa"], ["UV máximo de hoy", n(D.uv_index_max[d0])], ["Sale y se pone el sol", D.sunrise[d0].slice(11, 16) + " a " + D.sunset[d0].slice(11, 16)]].map(f => `<div><b>${f[1]}</b><span>${f[0]}</span></div>`).join("");
+  $("facts").innerHTML = [["Viento del " + dir, n(c.viento ?? c.wind_speed_10m) + " km/h"], ["Ráfagas", n(Math.max(c.wind_gusts_10m, c.viento ?? 0)) + " km/h"], ["Humedad", n(c.relative_humidity_2m) + " %"], ["Presión", n(c.pressure_msl) + " hPa"], ["UV máximo de hoy", n(D.uv_index_max[d0])], ["Sale y se pone el sol", D.sunrise[d0].slice(11, 16) + " a " + D.sunset[d0].slice(11, 16)]].map(f => `<div><b>${f[1]}</b><span>${f[0]}</span></div>`).join("");
   days = D.time.map((t, j) => ({ t, j, lo: D.temperature_2m_min[j], hi: D.temperature_2m_max[j] })).slice(d0).filter(d => d.lo != null && d.hi != null);
   wind(); showView(); showSmn();
   $("main").hidden = false; draw(); drawRain(); scene(c, w.k, seen, D, d0); return true;
@@ -123,7 +123,7 @@ function showView() {
   $("v-chart").hidden = view != "hora" && view != "tres"; $("v-dia").hidden = view != "dia"; $("days").hidden = view != "tres" && view != "semana";
   if (!data) return;
   const list = view == "tres" ? hours : hours.slice(0, 24);
-  $("rows").innerHTML = list.map((h, j) => `<tr><td>${j == 0 || h.t.slice(11, 13) == "00" ? h.t.slice(8, 10) + "/" + h.t.slice(5, 7) + " " : ""}${h.t.slice(11, 16)}</td><td>${n(h.v)}°</td><td>${n(h.p)} %</td><td>${h.mm == null ? "–" : mm(h.mm)} mm</td><td>${n(h.w)} km/h</td></tr>`).join("");
+  $("rows").innerHTML = list.map((h, j) => `<tr><td>${j == 0 || h.t.slice(11, 13) == "00" ? h.t.slice(8, 10) + "/" + h.t.slice(5, 7) + " " : ""}${h.t.slice(11, 16)}</td><td>${n(h.v)}°</td><td>${n(h.p)} %</td><td>${h.mm == null ? "–" : mm(h.mm)} mm</td><td>${n(h.vto)} km/h</td></tr>`).join("");
   const D = data.daily, shown = view == "tres" ? days.slice(0, 3) : days, lo = Math.min(...shown.map(d => d.lo)), span = Math.max(...shown.map(d => d.hi)) - lo || 1;
   const st = smn && nearest(smn.estaciones.filter(e => e.dias.length));
   $("days").innerHTML = shown.map((d, k) => {
@@ -134,7 +134,7 @@ function showView() {
   $("dsel").innerHTML = days.map((d, k) => `<button type="button" data-k="${k}" aria-pressed="${k == dayAt}">${dayName(d, k)}</button>`).join("");
   const H = data.hourly, base = H.time.indexOf(days[dayAt].t + "T00:00");
   $("parts").innerHTML = ["Madrugada", "Mañana", "Tarde", "Noche"].map((name, q) => {
-    const at = [...Array(6)].map((_, i) => base + q * 6 + i), take = k => at.map(i => H[k][i]).filter(v => v != null), t = take("temperature_2m"), p = at.map(i => H.precipitation_probability[i + 1]).filter(v => v != null), w = take("wind_speed_10m");
+    const at = [...Array(6)].map((_, i) => base + q * 6 + i), take = k => at.map(i => H[k][i]).filter(v => v != null), t = take("temperature_2m"), p = at.map(i => H.precipitation_probability[i + 1]).filter(v => v != null), w = take(H.viento ? "viento" : "wind_speed_10m");
     if (!t.length) return "";
     return `<div>${svg(Math.max(...take("weather_code")), q == 1 || q == 2)}<b>${n(Math.min(...t))}° a ${n(Math.max(...t))}°</b>${name}<span>${wx(Math.max(...take("weather_code"))).t}</span><span>Lluvia ${H.prob6?.[base + q * 6 + 1] ?? (p.length ? n(Math.max(...p)) : "–")} %</span><span>Viento hasta ${n(Math.max(...w))} km/h</span></div>`;
   }).join("");
@@ -250,7 +250,7 @@ async function load() {
   const me = ++req, id = cur.id, key = "smp:" + id;
   try {
     const at = { latitude: cur.lat, longitude: cur.lon, forecast_days: 8 };
-    const [d, others] = await Promise.all([api({ ...at, current: "temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m", hourly: "temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset" }), api({ ...at, hourly: "precipitation,temperature_2m", models: Ajuste.MODELOS }).catch(e => console.error(e))]);
+    const [d, others] = await Promise.all([api({ ...at, current: "temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m", hourly: "temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset" }), api({ ...at, hourly: "precipitation,temperature_2m,wind_speed_10m", models: Ajuste.MODELOS }).catch(e => console.error(e))]);
     if (me != req) return;
     d.daily = Object.fromEntries(Object.entries(d.daily).map(([k, a]) => [k, a.slice(0, 7)]));
     data = Ajuste.firme(d, others); store.set(key, d); $("note").textContent = ""; render(); Alarmas.pronostico(data, others);
