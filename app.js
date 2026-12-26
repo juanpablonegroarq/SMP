@@ -32,24 +32,26 @@ function nextRain(list) {
   if (all.length) {
     const top = all.find(h => h.p12 >= 50) || all.reduce((a, h) => h.p12 > a.p12 ? h : a), from = list.indexOf(top), part = list.slice(from, from + 12);
     let i = part.findIndex(h => wet(h) && h.p >= 10 || h.p >= 30);
-    if (i < 0 && top.p12 >= 50) i = part.reduce((m, h, j) => h.p > part[m].p ? j : m, 0);
-    return i < 0 || top.p12 < 20 ? null : describe(from + i, top.p12, top.p12 >= 50 ? "probable" : "posible");
+    if (i < 0) i = part.reduce((m, h, j) => h.p > part[m].p ? j : m, 0);
+    return top.p12 < 20 ? null : describe(from + i, top.p12, top.p12 >= 50 ? "probable" : "posible");
   }
   let i = list.findIndex(h => h.p >= 50), word = "probable";
-  if (i < 0) { i = list.findIndex(h => h.p >= 20 && wet(h)); word = "posible"; }
+  if (i < 0) { i = list.findIndex(h => h.p >= 30 || h.p >= 20 && wet(h)); word = "posible"; }
   return i < 0 ? null : describe(i, list[i].p, word);
   function describe(i, p, word) {
     const h = list[i], storm = wx(h.c).k == "rayo";
     return { i, p, sure: word == "probable", text: `${wx(h.c).k == "nieve" ? "Nieve" : storm ? "Tormenta" : kind(h)?.[0] || "Lluvia"} ${word}`, at: `desde las ${h.t.slice(11, 13)} h${h.t.slice(0, 10) != list[0].t.slice(0, 10) ? " de mañana" : ""}` };
   }
 }
+// Sin lluvia probable ni posible: con 10 % o más se dice que es poco probable, no que no va a llover.
+const low = list => { const l = list.slice(0, Math.max(1, list.length - 11)).map(h => h.p12).filter(p => p != null), p = Math.max(...(l.length ? l : list.map(h => h.p ?? 0))); return p >= 10 ? n(p) : 0; };
 // Nombre del tiempo de ahora: si llueve, con su grado según los milímetros de esta hora.
 // Milímetros con que se nombra la lluvia: los que informa un aeropuerto cercano para la hora actual o, si no, los del pronóstico.
 const amount = h => h.visto ?? h.mm;
 const rainName = (w, h) => w.k == "lluvia" && w.t != "Lluvia helada" && h.c < 95 && amount(h) >= .1 ? kind(h)[0] : w.t;
 function headline(h, raining) {
-  const r = nextRain(h.slice(0, 24));
-  return !r ? (raining ? "Más tarde, sin lluvia prevista." : "Sin lluvia prevista en las próximas 24 horas.") : r.i == 0 ? (raining ? (kind(h[1] ?? h[0]) ? "Sigue en las próximas horas." : "Puede seguir en las próximas horas.") : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
+  const r = nextRain(h.slice(0, 24)), p = r ? 0 : low(h.slice(0, 24));
+  return !r ? (raining ? (p ? "Más tarde, lluvia poco probable." : "Más tarde, sin lluvia prevista.") : p ? `Lluvia poco probable en las próximas 24 horas (${p} %).` : "Sin lluvia prevista en las próximas 24 horas.") : r.i == 0 ? (raining ? (kind(h[1] ?? h[0]) ? "Sigue en las próximas horas." : "Puede seguir en las próximas horas.") : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
 }
 // Cielo animado de la portada, con el tiempo de ahora.
 function scene(c, k, seen, D, d0) {
@@ -153,7 +155,7 @@ function rain(e) {
   const seen = e && km(e) <= 25 && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 1.5 * 36e5 && /lluvia|llovizna|tormenta|chaparr/i.test(e.obs.estado) && !/hora anterior/i.test(e.obs.estado);
   const cerca = ray?.edad < 45 && ray.n25 > 1;
   $("aviso").className = cerca || seen || falling || r?.sure && r.i < 6 ? "si" : "";
-  $("aviso").textContent = cerca ? `Rayos a ${n(Math.max(1, ray.km))} km de ${cur.nombre} a las ${ray.hora}. Si escuchás truenos, entrá a un lugar cerrado.` : falling && hours[0]?.visto ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el informe de ${airRain(cur).nombre} de las ${airRain(cur).hora.slice(11)}.` : seen ? `Llueve: el SMN lo midió en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}.` : falling ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el pronóstico.` : r ? `${r.text} en ${cur.nombre} ${r.i ? r.at : "en esta hora"} (${n(r.p)} %). Mirá el radar.` : `El pronóstico no da lluvia en ${cur.nombre} en las próximas 12 horas. Mirá el radar por si ya se acerca.`;
+  $("aviso").textContent = cerca ? `Rayos a ${n(Math.max(1, ray.km))} km de ${cur.nombre} a las ${ray.hora}. Si escuchás truenos, entrá a un lugar cerrado.` : falling && hours[0]?.visto ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el informe de ${airRain(cur).nombre} de las ${airRain(cur).hora.slice(11)}.` : seen ? `Llueve: el SMN lo midió en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}.` : falling ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el pronóstico.` : r ? `${r.text} en ${cur.nombre} ${r.i ? r.at : "en esta hora"} (${n(r.p)} %). Mirá el radar.` : low(hours.slice(0, 12)) ? `Lluvia poco probable en ${cur.nombre} en las próximas 12 horas (${low(hours.slice(0, 12))} %). Mirá el radar por si se acerca.` : `El pronóstico no da lluvia en ${cur.nombre} en las próximas 12 horas. Mirá el radar por si ya se acerca.`;
 }
 // Viento que empuja el agua: del este al sur la hace subir; del oeste al norte, bajar.
 function wind() {

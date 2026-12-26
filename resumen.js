@@ -15,6 +15,7 @@
     // La probabilidad es la de que llueva en algún momento de 12 (o 6) horas dentro del resto del día.
     const part = (list.length < 12 ? list.slice(0, Math.max(0, list.length - 5)).map(h => h.p6) : list.slice(0, list.length - 11).map(h => h.p12)).filter(x => x != null), own = part.length > 0;
     const w = own ? list.filter(h => wet(h.c) && h.p >= 10 || h.p >= 30) : list.filter(h => h.p >= 50 || h.p >= 20 && wet(h.c));
+    if (own && max(part) >= 10 && (max(part) < 20 || !w.length)) return `Lluvia ${max(part) < 20 ? "poco probable" : max(part) < 50 ? "posible" : "probable"} en el resto del día (${max(part)} %).`;
     if (!w.length || own && max(part) < 20) return "Sin lluvia prevista para el resto del día.";
     const top = max(own ? part : w.map(h => h.p)), kind = w.some(h => h.c >= 95) ? "Tormenta" : w.some(h => h.c >= 60) || !w.some(h => wet(h.c)) ? "Lluvia" : "Llovizna";
     const a = w[0].h, b = w.at(-1).h + 1;

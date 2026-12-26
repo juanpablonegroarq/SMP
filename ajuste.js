@@ -34,15 +34,36 @@
   // Probabilidad de que llueva en 1, 6 o 12 horas, según cuántos de los seis modelos dan lluvia y cuántos milímetros promedian.
   // Cada fila es para un pronóstico hecho 0, 1, 3 o 5 días antes. Pesos ajustados con lo que informaron seis aeropuertos (Aeroparque, Ezeiza, El Palomar, San Fernando,
   // Mar del Plata y Santa Fe) del 24/9 al 24/12/2026. La de Open-Meteo exageraba: con 90 % o más, llovía el 55 % de las horas.
-  const PESOS = {
+  const PAMPA = {
     1: [[-3.78, 4.59, .26], [-3.39, 4.35, .03], [-3.23, 3.67, .3], [-3.13, 3.59, 0]],
     6: [[-3.6, 4.45, .52], [-3.09, 4.36, .07], [-2.77, 3.44, .51], [-2.51, 3.13, .17]],
     12: [[-3.54, 4.21, .65], [-3.14, 4.41, .17], [-2.73, 3.34, .64], [-2.34, 2.75, .46]]
   }, ANTES = [3, 27, 75, 123];
+  // Lo mismo para el resto del país, con 21 aeropuertos del 26/9 al 26/12/2026: 11 del norte, 4 de Cuyo y Córdoba y 6 de la Patagonia. Comprobado en semanas distintas de las del ajuste.
+  // Para las 12 horas siguientes, el error (Brier) baja de 0,156 a 0,107 en el norte, de 0,131 a 0,096 en Cuyo y de 0,121 a 0,099 en la Patagonia.
+  const NORTE = {
+    1: [[-4.14, 4.63, .32], [-3.84, 4.01, .25], [-3.64, 3.36, .32], [-3.47, 2.71, .32]],
+    6: [[-3.99, 4.16, .64], [-3.74, 3.93, .4], [-3.37, 3.36, .4], [-3.15, 2.79, .42]],
+    12: [[-3.89, 3.63, .87], [-3.67, 3.55, .58], [-3.32, 3.18, .53], [-3.12, 2.71, .51]]
+  }, CUYO = {
+    1: [[-4.11, 4.1, .39], [-3.84, 3.52, .36], [-3.82, 3.2, .49], [-3.55, 2.69, .17]],
+    6: [[-4.06, 4.29, .68], [-3.69, 3.8, .57], [-3.45, 3.03, .89], [-3.23, 2.9, .4]],
+    12: [[-4.34, 4.58, .76], [-3.79, 3.77, .75], [-3.42, 3.05, .87], [-3.11, 2.66, .56]]
+  }, PATAGONIA = {
+    1: [[-3.75, 4.51, .64], [-3.55, 4.34, .62], [-3.31, 4.04, .27], [-3.13, 2.97, .58]],
+    6: [[-3.27, 4.04, 1.65], [-3.05, 3.77, 1.49], [-2.84, 4.08, .31], [-2.45, 2.68, .82]],
+    12: [[-2.95, 3.17, 2.27], [-2.85, 3.4, 1.72], [-2.69, 3.96, .47], [-2.32, 2.73, .82]]
+  };
+  // Malvinas, la Antártida y Brasil quedan con la probabilidad de Open-Meteo: ahí no se comprobó.
+  function region(lat, lon) {
+    if (lat > -20 || lat < -56 || lat < -50 && lon > -62) return null;
+    if (lat < -40 || lat < -37 && lon < -65) return PATAGONIA;
+    if (lat < -30 && lat > -36 && lon < -63) return CUYO;
+    return lat > -30 ? NORTE : PAMPA;
+  }
   function probabilidad(d, O, ahora = Date.now()) {
-    const H = d.hourly;
-    // Solo donde se comprobó: la llanura pampeana. En el resto queda la de Open-Meteo.
-    if (!O || !H.precipitation || !H.precipitation_probability || !(d.latitude < -29 && d.latitude > -40 && d.longitude > -65)) return;
+    const H = d.hourly, PESOS = region(d.latitude, d.longitude);
+    if (!O || !H.precipitation || !H.precipitation_probability || !PESOS) return;
     const at = new Map(O.time.map((t, k) => [t, k])), modelos = [H.precipitation, ...MODELOS.map(m => H.time.map(t => O["precipitation_" + m]?.[at.get(t)]))].map(l => [...l]);
     const calcular = (i, n) => {
       let cuantos = 0, mojados = 0, mm = 0;
