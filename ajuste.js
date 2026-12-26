@@ -10,6 +10,7 @@
   function firme(d, otros) {
     const H = d.hourly, O = otros?.hourly;
     guardar(d, O);
+    probabilidad(d, O);
     if (!O || !H.cloud_cover) return d;
     const at = new Map(O.time.map((t, k) => [t, k])), seca = new Set();
     H.time.forEach((t, i) => {
@@ -29,6 +30,32 @@
       if (h.length && !h.some(k => H.weather_code[k] > 50)) d.daily.weather_code[j] = cielo(h.reduce((s, k) => s + (H.cloud_cover[k] ?? 50), 0) / h.length);
     });
     return d;
+  }
+  // Probabilidad de que llueva en 1, 6 o 12 horas, según cuántos de los seis modelos dan lluvia y cuántos milímetros promedian.
+  // Cada fila es para un pronóstico hecho 0, 1, 3 o 5 días antes. Pesos ajustados con lo que informaron seis aeropuertos (Aeroparque, Ezeiza, El Palomar, San Fernando,
+  // Mar del Plata y Santa Fe) del 24/9 al 24/12/2026. La de Open-Meteo exageraba: con 90 % o más, llovía el 55 % de las horas.
+  const PESOS = {
+    1: [[-3.78, 4.59, .26], [-3.39, 4.35, .03], [-3.23, 3.67, .3], [-3.13, 3.59, 0]],
+    6: [[-3.6, 4.45, .52], [-3.09, 4.36, .07], [-2.77, 3.44, .51], [-2.51, 3.13, .17]],
+    12: [[-3.54, 4.21, .65], [-3.14, 4.41, .17], [-2.73, 3.34, .64], [-2.34, 2.75, .46]]
+  }, ANTES = [3, 27, 75, 123];
+  function probabilidad(d, O, ahora = Date.now()) {
+    const H = d.hourly;
+    // Solo donde se comprobó: centro y este de la Argentina. En el resto queda la de Open-Meteo.
+    if (!O || !H.precipitation || !H.precipitation_probability || !(d.latitude < -28 && d.latitude > -40 && d.longitude > -66)) return;
+    const at = new Map(O.time.map((t, k) => [t, k])), modelos = [H.precipitation, ...MODELOS.map(m => H.time.map(t => O["precipitation_" + m]?.[at.get(t)]))].map(l => [...l]);
+    const calcular = (i, n) => {
+      let cuantos = 0, mojados = 0, mm = 0;
+      for (const l of modelos) { const v = l.slice(i, i + n); if (v.length < n || v.some(x => x == null)) continue; cuantos++; mojados += v.some(x => x >= .1); mm += v.reduce((s, x) => s + x, 0); }
+      if (cuantos < 3) return null;
+      const x = [1, mojados / cuantos, Math.log1p(mm / cuantos * (n == 1 ? 5 : 1))], p = PESOS[n].map(w => 1 / (1 + Math.exp(-w.reduce((s, z, j) => s + z * x[j], 0))));
+      const h = Math.max(ANTES[0], Math.min(ANTES[3], (Date.parse(H.time[i] + ":00-03:00") - ahora) / 36e5)), k = Math.min(2, ANTES.findLastIndex(z => z <= h));
+      return Math.round(100 * (p[k] + (p[k + 1] - p[k]) * (h - ANTES[k]) / (ANTES[k + 1] - ANTES[k])));
+    };
+    const uno = H.time.map((_, i) => calcular(i, 1));
+    // prob6 y prob12: probabilidad de que llueva en algún momento de las 6 o 12 horas que empiezan ahí.
+    H.prob6 = H.time.map((_, i) => calcular(i, 6)); H.prob12 = H.time.map((_, i) => calcular(i, 12));
+    H.precipitation_probability = H.precipitation_probability.map((p, i) => uno[i] ?? p);
   }
   // Temperaturas tal como llegan, para poder corregirlas de nuevo cuando hay una medición nueva.
   function guardar(d, O) {

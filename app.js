@@ -24,14 +24,24 @@ async function api(params) {
 }
 $("loc").innerHTML = (navigator.geolocation ? '<option value="aqui">Mi ubicación</option>' : "") + zones.map(z => `<optgroup label="${z}">${LOCALIDADES.filter(l => l.zona == z).map(l => `<option value="${l.id}">${l.nombre}</option>`).join("")}</optgroup>`).join("");
 
-// Primera hora con lluvia: probable (50 % o más) o, si no hay, posible (20 % o más y el modelo da lluvia).
+// Lluvia en las horas de la lista: probable (50 % o más) o posible (20 % o más y el modelo da lluvia), y desde qué hora.
+// La probabilidad es la de que llueva en algún momento de 12 horas, no la de una hora sola.
 function nextRain(list) {
   const wet = h => ["lluvia", "nieve", "rayo"].includes(wx(h.c).k);
+  const all = list.slice(0, Math.max(1, list.length - 11)).filter(h => h.p12 != null);
+  if (all.length) {
+    const top = all.find(h => h.p12 >= 50) || all.reduce((a, h) => h.p12 > a.p12 ? h : a), from = list.indexOf(top), part = list.slice(from, from + 12);
+    let i = part.findIndex(h => wet(h) && h.p >= 10 || h.p >= 30);
+    if (i < 0 && top.p12 >= 50) i = part.reduce((m, h, j) => h.p > part[m].p ? j : m, 0);
+    return i < 0 || top.p12 < 20 ? null : describe(from + i, top.p12, top.p12 >= 50 ? "probable" : "posible");
+  }
   let i = list.findIndex(h => h.p >= 50), word = "probable";
   if (i < 0) { i = list.findIndex(h => h.p >= 20 && wet(h)); word = "posible"; }
-  if (i < 0) return null;
-  const h = list[i], storm = wx(h.c).k == "rayo";
-  return { i, p: h.p, sure: word == "probable", text: `${wx(h.c).k == "nieve" ? "Nieve" : storm ? "Tormenta" : kind(h)?.[0] || "Lluvia"} ${word}`, at: `desde las ${h.t.slice(11, 13)} h${h.t.slice(0, 10) != list[0].t.slice(0, 10) ? " de mañana" : ""}` };
+  return i < 0 ? null : describe(i, list[i].p, word);
+  function describe(i, p, word) {
+    const h = list[i], storm = wx(h.c).k == "rayo";
+    return { i, p, sure: word == "probable", text: `${wx(h.c).k == "nieve" ? "Nieve" : storm ? "Tormenta" : kind(h)?.[0] || "Lluvia"} ${word}`, at: `desde las ${h.t.slice(11, 13)} h${h.t.slice(0, 10) != list[0].t.slice(0, 10) ? " de mañana" : ""}` };
+  }
 }
 // Nombre del tiempo de ahora: si llueve, con su grado según los milímetros de esta hora.
 const rainName = (w, h) => w.k == "lluvia" && w.t != "Lluvia helada" && h.c < 95 && h.mm >= .1 ? kind(h)[0] : w.t;
@@ -60,7 +70,7 @@ function render() {
   let i = H.time.findIndex(t => t.slice(0, 13) >= nowKey);
   if (i < 0) i = H.time.length;
   // Open-Meteo da la lluvia de la hora anterior: la de las 14 cae entre las 13 y las 14. Por eso se toma la hora siguiente.
-  hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j + 1], c: H.weather_code[i + j + 1], mm: H.precipitation?.[i + j + 1], w: H.wind_speed_10m[i + j], d: H.wind_direction_10m[i + j], g: H.wind_gusts_10m?.[i + j + 1] }));
+  hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j + 1], p12: H.prob12?.[i + j + 1], c: H.weather_code[i + j + 1], mm: H.precipitation?.[i + j + 1], w: H.wind_speed_10m[i + j], d: H.wind_direction_10m[i + j], g: H.wind_gusts_10m?.[i + j + 1] }));
   // Si el satélite ve el cielo despejado o solo cirrus, la lluvia débil prevista para esta hora no se muestra.
   const w = wx(Ajuste.ahora(c.weather_code, seen, Rayos.cerca(cur), hours[0]?.mm, measured(cur)));
   if (Ajuste.seco(seen) && hours[0]?.c > 50 && !(hours[0].mm >= 1)) Object.assign(hours[0], { c: Ajuste.ahora(0, seen), mm: 0 });
@@ -104,7 +114,7 @@ function showView() {
   $("parts").innerHTML = ["Madrugada", "Mañana", "Tarde", "Noche"].map((name, q) => {
     const at = [...Array(6)].map((_, i) => base + q * 6 + i), take = k => at.map(i => H[k][i]).filter(v => v != null), t = take("temperature_2m"), p = at.map(i => H.precipitation_probability[i + 1]).filter(v => v != null), w = take("wind_speed_10m");
     if (!t.length) return "";
-    return `<div>${svg(Math.max(...take("weather_code")), q == 1 || q == 2)}<b>${n(Math.min(...t))}° a ${n(Math.max(...t))}°</b>${name}<span>${wx(Math.max(...take("weather_code"))).t}</span><span>Lluvia ${p.length ? n(Math.max(...p)) : "–"} %</span><span>Viento hasta ${n(Math.max(...w))} km/h</span></div>`;
+    return `<div>${svg(Math.max(...take("weather_code")), q == 1 || q == 2)}<b>${n(Math.min(...t))}° a ${n(Math.max(...t))}°</b>${name}<span>${wx(Math.max(...take("weather_code"))).t}</span><span>Lluvia ${H.prob6?.[base + q * 6 + 1] ?? (p.length ? n(Math.max(...p)) : "–")} %</span><span>Viento hasta ${n(Math.max(...w))} km/h</span></div>`;
   }).join("");
 }
 function showSmn() {
