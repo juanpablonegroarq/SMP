@@ -110,7 +110,7 @@ const Alarmas = (() => {
     const m = [...of, ...sin].reduce((a, b) => !a || b.nivel > a.nivel && !(a.titulo && !b.titulo) ? b : a, null), q = of.length + sin.length - 1;
     $("chapa").innerHTML = m ? `<button type="button" class="${m.titulo ? `n${m.nivel}` : `smp p${m.nivel}`}">${esc(m.titulo ? titulo(m) : `Atención: posible ${POSIBLE(m)}`)}${q ? ` y ${q} más` : ""}</button>` : "";
     const edad = data ? (now - Date.parse(data.actualizado)) / 36e5 : 1 / 0, ar = place.lat < -20;
-    $("sinalertas").innerHTML = !ar || of.length ? "" : (place.sat ?? place.id) && edad < 3 ? `Sin alertas del SMN para ${esc(place.nombre)}, según los datos de las ${data.actualizado.slice(11, 16)}.` : 'No tengo datos recientes de alertas para este lugar. Miralas en la <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">página del SMN</a>.';
+    $("sinalertas").innerHTML = !ar || of.length ? "" : (place.sat ?? place.id) && edad < 3 && !data.parcial ? `Sin alertas del SMN para ${esc(place.nombre)}, según los datos de las ${data.actualizado.slice(11, 16)}.` : 'No tengo datos recientes de alertas para este lugar. Miralas en la <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">página del SMN</a>.';
   }
   async function refresh() {
     try { const r = await fetch("datos/alertas.json", { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); data = await r.json(); } catch (e) { console.error(e); }

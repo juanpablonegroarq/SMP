@@ -5,6 +5,7 @@ Hace falta porque esos servicios no están pensados para que un navegador los le
 Si una fuente falla, se conserva su archivo anterior.
 """
 import datetime as dt
+import hashlib
 import html
 import io
 import json
@@ -71,15 +72,16 @@ ESCALAS_DIARIAS = [
 ]
 
 
-def bajar(url, cabeceras=None):
-    for intento in range(3):
+def bajar(url, cabeceras=None, intentos=3):
+    for intento in range(intentos):
         try:
             pedido = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; weather-app)", **(cabeceras or {})})
             with urllib.request.urlopen(pedido, timeout=60) as r:
                 return r.read()
         except Exception as e:  # noqa: BLE001
             error = e
-            time.sleep(3 * (intento + 1))
+            if intento + 1 < intentos:
+                time.sleep((10 if getattr(e, "code", 0) == 429 else 3) * (intento + 1))
     raise RuntimeError(f"{url[:90]}: {error}")
 
 
@@ -356,7 +358,7 @@ def alertas():
     enlaces = [u for u in enlaces if not (e := emision(u)) or ultima - e < dt.timedelta(minutes=5)]
 
     def leer(url):
-        x = re.sub(r"(</?)cap:", r"\1", bajar(url).decode("utf-8", "replace"))
+        x = re.sub(r"(</?)cap:", r"\1", bajar(url, intentos=1).decode("utf-8", "replace"))
         if "alert>" not in x:
             raise RuntimeError("una alerta no llegó completa")
         campo = lambda k: html.unescape(m[1].strip()) if (m := re.search(f"<{k}>(.*?)</{k}>", x, re.S)) else ""  # noqa: E731
@@ -377,14 +379,51 @@ def alertas():
         return {"tipo": tipo, "nivel": nivel, "corto": corto, "titulo": titulo.capitalize(), "desde": desde.isoformat(timespec="minutes"), "hasta": (hora("expires") + dt.timedelta(seconds=30)).isoformat(timespec="minutes"),
                 "texto": texto.capitalize() if texto.isupper() else "" if texto.strip("- ") == "" else texto, "consejos": "" if campo("instruction").strip("- ") == "" else campo("instruction"), "ids": ids}
 
-    with ThreadPoolExecutor(6) as grupo:
-        lista = [a for a in grupo.map(leer, enlaces) if a]
+    # Cada archivo se baja una sola vez y de a uno: el SMN rechaza muchos pedidos seguidos. Lo ya leído queda en cap.json, aunque después falle otro.
+    archivo, lugares_hoy = DATOS / "cap.json", hashlib.md5(repr(list(lugares())).encode()).hexdigest()[:8]
+    try:
+        guardado = json.loads(archivo.read_text(encoding="utf-8"))
+        leidas = guardado["leidas"] if guardado["lugares"] == lugares_hoy else {}
+    except (OSError, ValueError, KeyError):
+        leidas = {}
+    leidas = {u: leidas[u] for u in enlaces if u in leidas}
+    faltan, limite = [u for u in enlaces if u not in leidas], time.monotonic() + 100
+    # Primero las de la llanura, donde están casi todas las localidades.
+    faltan.sort(key=lambda u: "avisocortoplazo" not in u and "Llanura" not in u)
+    with ThreadPoolExecutor(3) as grupo:
+        while faltan and time.monotonic() < limite:
+            tanda, resto = faltan[:30], faltan[30:]
+
+            def probar(u):
+                try:
+                    return u, leer(u), True
+                except Exception:  # noqa: BLE001
+                    return u, None, False
+
+            fallidas = []
+            for u, alerta, bien in grupo.map(probar, tanda):
+                if bien:
+                    leidas[u] = alerta
+                else:
+                    fallidas.append(u)
+            faltan = resto + fallidas
+            time.sleep(12 if fallidas else 0.5)
+    archivo.write_text(json.dumps({"lugares": lugares_hoy, "leidas": leidas}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    vigente = lambda a: dt.datetime.fromisoformat(a["hasta"]) > dt.datetime.now(AR)  # noqa: E731
+    lista = [dict(a) for a in leidas.values() if a and vigente(a)]
+    if faltan:
+        # Con la lista incompleta se conservan las alertas anteriores que siguen en pie, y la app no afirma que no hay ninguna.
+        print("alertas: faltó leer", len(faltan))
+        try:
+            lista += [a for a in json.loads((DATOS / "alertas.json").read_text(encoding="utf-8"))["alertas"] if vigente(a)]
+        except (OSError, ValueError, KeyError):
+            pass
     unidas = {}
     for a in lista:
         ids = a.pop("ids")
         unidas.setdefault(json.dumps(a), {**a, "ids": set()})["ids"].update(ids)
     lista = [{**a, "ids": sorted(a["ids"])} for a in unidas.values()]
-    return {"alertas": sorted(lista, key=lambda a: (a["desde"], -a["nivel"]))}
+    return {"alertas": sorted(lista, key=lambda a: (a["desde"], -a["nivel"])), **({"parcial": True} if faltan else {})}
 
 
 def camaras():
