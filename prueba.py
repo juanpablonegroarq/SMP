@@ -19,20 +19,20 @@ EST = [x for x in r.HORARIAS if x[0] in OACI or x[0] in ("BUENOS AIRES OBSERVATO
 MOD = ["ecmwf_ifs", "icon_global", "gfs_global"]
 q = {"latitude": ",".join(str(x[1]) for x in EST), "longitude": ",".join(str(x[2]) for x in EST), "timezone": "America/Argentina/Buenos_Aires", "start_date": fechas[0], "end_date": fechas[-1], "hourly": "wind_speed_10m_previous_day1,wind_gusts_10m_previous_day1", "models": ",".join(["best_match"]+MOD)}
 D = json.loads(r.bajar(r.PREVIOS + urllib.parse.urlencode(q, safe=",")))
-def metar(k):
-    a, b = fechas[0], fechas[-1] + dt.timedelta(days=1)
-    u = f"https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station={k}&data=sknt&data=gust&year1={a.year}&month1={a.month}&day1={a.day}&year2={b.year}&month2={b.month}&day2={b.day}&tz=UTC&format=onlycomma&missing=empty&report_type=3&report_type=4"
-    s = {}
+def metares():
+    a, b = fechas[0], fechas[-1] + dt.timedelta(days=1); M = {}
+    u = "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?" + "".join(f"station={k}&" for k in OACI.values()) + f"data=sknt&data=gust&year1={a.year}&month1={a.month}&day1={a.day}&year2={b.year}&month2={b.month}&day2={b.day}&tz=UTC&format=onlycomma&missing=empty&report_type=3&report_type=4"
     for x in csv.DictReader(io.StringIO(r.bajar(u).decode())):
         t = dt.datetime.fromisoformat(x["valid"]) - dt.timedelta(hours=3) + dt.timedelta(minutes=59)
-        t = t.strftime("%Y-%m-%dT%H:00"); w = float(x["sknt"] or 0) * 1.852; g = float(x["gust"]) * 1.852 if x["gust"] else None
-        o = s.setdefault(t, [0, 0]); o[0] = max(o[0], w); o[1] = max(o[1], g or 0)
-    return s
-
+        t = t.strftime("%Y-%m-%dT%H:00"); w = float(x["sknt"] or 0) * 1.852; g = float(x["gust"]) * 1.852 if x["gust"] else 0
+        o = M.setdefault(x["station"], {}).setdefault(t, [0, 0]); o[0] = max(o[0], w); o[1] = max(o[1], g)
+    return M
 MM = ["best_match"] + MOD
 prom = lambda l: sum(l) / len(l) if l else float("nan")
 for x in D[:1]: print("claves", {k: sum(v is not None for v in z) for k, z in x["hourly"].items() if k != "time"})
-with ThreadPoolExecutor(3) as g: MET = dict(zip(OACI, g.map(lambda n: (lambda k: metar(k) if True else {})(OACI[n]), OACI)))
+try: X = metares()
+except Exception as e: X = {}; print("sin metar", str(e)[-80:])
+MET = {n: X.get(k, {}) for n, k in OACI.items()}
 print({n: (len(m), sum(v[1] > 0 for v in m.values())) for n, m in MET.items()})
 for (n, la, lo), x in zip(EST, D):
     H = x["hourly"]; T = H["time"]
