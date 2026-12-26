@@ -2,8 +2,8 @@
 const Sismos = (() => {
   const $ = id => document.getElementById(id), rad = Math.PI / 180, PUNTOS = ["norte", "noreste", "este", "sudeste", "sur", "sudoeste", "oeste", "noroeste"], R = 300;
   // Zona sísmica del reglamento INPRES-CIRSOC 103, por departamento. Las localidades de la zona 0 (peligrosidad muy reducida) no figuran.
-  // El departamento de Ushuaia abarca tres zonas.
-  const ZONA = { mendoza: 4, "san-juan": 4, salta: 3, "san-salvador-de-jujuy": 3, "san-miguel-de-tucuman": 2, catamarca: 2, "la-rioja": 2, "san-luis": 2, "villa-la-angostura": 2, cordoba: 1, "santiago-del-estero": 1, neuquen: 1, "rio-gallegos": 1, ushuaia: [1, 3] };
+  // Los departamentos de Ushuaia y de Futaleufú (Esquel) abarcan varias zonas.
+  const ZONA = { mendoza: 4, "san-juan": 4, salta: 3, "san-salvador-de-jujuy": 3, "san-miguel-de-tucuman": 2, catamarca: 2, "la-rioja": 2, "san-luis": 2, "villa-la-angostura": 2, "el-bolson": 2, esquel: [1, 2], cordoba: 1, "santiago-del-estero": 1, neuquen: 1, "rio-gallegos": 1, ushuaia: [1, 3] };
   const PELIGRO = ["muy reducida", "reducida", "moderada", "elevada", "muy elevada"];
   let place, data;
   const n = v => Math.round(v).toLocaleString("es-AR"), mg = v => v.toFixed(1).replace(".", ","), at = s => Date.parse(s.hora + ":00-03:00");

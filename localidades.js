@@ -70,6 +70,8 @@ const LOCALIDADES = [
   ["concepcion-del-uruguay", "Concepción del Uruguay", "Río Uruguay", -32.4845, -58.2321],
   ["concordia", "Concordia", "Río Uruguay", -31.3930, -58.0209],
   ["paso-de-los-libres", "Paso de los Libres", "Río Uruguay", -29.7125, -57.0877],
+  ["el-bolson", "El Bolsón", "Patagonia", -41.9647, -71.5339],
+  ["esquel", "Esquel", "Patagonia", -42.9115, -71.3195],
   ["villa-la-angostura", "Villa La Angostura", "Patagonia", -40.7617, -71.6463],
   ["base-marambio", "Base Marambio", "Antártida e Islas Malvinas", -64.2410, -56.6268],
   ["puerto-argentino", "Puerto Argentino", "Antártida e Islas Malvinas", -51.6955, -57.8494],
