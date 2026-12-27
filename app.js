@@ -212,10 +212,18 @@ function bigTemp(v) {
 // Anillo de la portada: una vuelta son 12 horas. Afuera, una barra por hora: el color es la intensidad y el largo, los milímetros.
 // Adentro, la línea blanca de cada hora se llena según la probabilidad. Después, las horas, como en un reloj, y en el borde, la temperatura de cada una.
 // En los anillos de lluvia y temperatura, el tramo de cada hora va desde su número hasta el de la siguiente.
+// Rosa de los vientos: la flecha está del lado de donde viene el viento y apunta hacia donde va. Va de blanca (calma) a negra (60 km/h o más). Con menos de 2 km/h no hay flecha.
+function rosa(w) {
+  const pts = [["N", 180, 37], ["E", 323, 180], ["S", 180, 323], ["O", 37, 180]].map(([l, x, y]) => `<text x="${x}" y="${y}" dy=".36em">${l}</text>`).join("");
+  if (!w) return `<g class="rosa" text-anchor="middle">${pts}</g>`;
+  const k = Math.min(1, w.v / 60), g = Math.round(255 * (1 - k)), edge = k < .5 ? "#0b1420" : "#fff";
+  return `<g class="rosa" text-anchor="middle">${pts}</g>${w.v < 2 ? "" : `<path class="viento" transform="rotate(${w.dir} 180 180)" d="M180 78L190 50L180 55.5L170 50Z" fill="rgb(${g},${g},${g})" stroke="${edge}"/>`}`;
+}
 function ring() {
   const list = hours.slice(0, 12), ok = list.length == 12 && list.every(h => h.mm != null), hh = j => list[j].t.slice(11, 13) + " h", wet = ok && list.some(kind);
+  $("disc").classList.toggle("con-lluvia", wet);
   $("total").textContent = wet ? `${mm(list.reduce((s, h) => s + h.mm, 0))} mm en 12 h` : "";
-  if (!ok) { $("anillo").innerHTML = ""; return; }
+  if (!ok) { $("anillo").innerHTML = $("vto").textContent = ""; return; }
   const at = (r, deg) => { const a = (deg - 90) * Math.PI / 180; return [180 + r * Math.cos(a), 180 + r * Math.sin(a)].map(v => v.toFixed(1)); };
   const arc = (r, a, b) => `M${at(r, a)}A${r} ${r} 0 0 1 ${at(r, b)}`, R = 108;
   const bars = list.map((h, j) => {
@@ -231,7 +239,9 @@ function ring() {
   const D = data.daily, sun = D.sunrise.flatMap((up, i) => { const down = D.sunset[i], h = up && down ? (Date.parse(down) - Date.parse(up)) / 36e5 : 0; return h > .1 && h < 23.9 ? [["Sale el sol", up], ["Se pone el sol", down]] : []; })
     .map(([k, t]) => [k, t, (Date.parse(t) - Date.parse(list[0].t)) / 36e5]).filter(x => x[2] >= 0 && x[2] < 12);
   const rays = sun.map(x => `<path class="sol${x[0] == "Sale el sol" ? "" : " pone"}" d="M${at(153, x[2] * 30)}L${at(177, x[2] * 30)}"/>`).join("");
-  $("anillo").innerHTML = `<title>Temperatura de las próximas 12 horas: ${list.map((h, j) => `${hh(j)}, ${n(h.v)}°`).join("; ")}. Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.${sun.map(x => ` ${x[0]} a las ${x[1].slice(11, 16)}.`).join("")}</title>${heat}${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/>${rays}<g id="aguja">${NEEDLE}</g><g class="hs" text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${hh(j).slice(0, 2)}</text>`; }).join("")}</g>`;
+  const c = data.current, v = c.viento ?? c.wind_speed_10m, wind = v == null || c.wind_direction_10m == null ? null : { v: +n(v), dir: c.wind_direction_10m, de: ["norte","noreste","este","sudeste","sur","sudoeste","oeste","noroeste"][Math.round(c.wind_direction_10m / 45) % 8] };
+  $("vto").textContent = wind ? `Viento ${wind.v} km/h` : "";
+  $("anillo").innerHTML = `<title>Temperatura de las próximas 12 horas: ${list.map((h, j) => `${hh(j)}, ${n(h.v)}°`).join("; ")}. Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.${sun.map(x => ` ${x[0]} a las ${x[1].slice(11, 16)}.`).join("")}${wind ? ` Viento del ${wind.de}, ${wind.v} km/h.` : ""}</title>${heat}${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/>${rays}${rosa(wind)}<g id="aguja">${NEEDLE}</g><g class="hs" text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${hh(j).slice(0, 2)}</text>`; }).join("")}</g>`;
   needle();
 }
 // Dibujo de la aguja, como la de un cuentavueltas: el resplandor, la cuña roja, la base negra y su filo metálico.
@@ -273,7 +283,7 @@ async function load() {
     const ok = data && render();
     if (ok) Alarmas.pronostico(data);
     $("note").innerHTML = `<div class="in">${ok ? `Sin conexión con el servicio. Se muestra lo último guardado, del ${data.current.time.slice(8, 10)}/${data.current.time.slice(5, 7)} a las ${data.current.time.slice(11, 16)}.` : "No se pudo obtener el tiempo. Revisá la conexión; la app reintenta sola."}</div>`;
-    if (!ok) { data = null; bigTemp("–"); $("sens").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Sin datos por ahora."; $("aviso").textContent = ""; }
+    if (!ok) { data = null; bigTemp("–"); $("sens").textContent = $("vto").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Sin datos por ahora."; $("aviso").textContent = ""; }
   }
 }
 function drawZones(now) {
@@ -304,7 +314,7 @@ function go(first) {
   if (next == cur) return;
   cur = next; data = null; hours = [];
   store.set("smp:ultima", cur.id); $("loc").value = cur.id; document.title = `${cur.titulo || cur.nombre}: SMP`;
-  $("place").textContent = cur.titulo || cur.nombre; bigTemp("–"); $("sens").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Buscando el tiempo…"; $("meta").textContent = ""; $("main").hidden = true;
+  $("place").textContent = cur.titulo || cur.nombre; bigTemp("–"); $("sens").textContent = $("vto").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Buscando el tiempo…"; $("meta").textContent = ""; $("main").hidden = true;
   $("aviso").textContent = ""; $("aviso").className = "";
   const br = cur.zona == "Brasil";
   $("oficial").href = br ? "https://portal.inmet.gov.br/" : "https://www.smn.gob.ar/alertas";
