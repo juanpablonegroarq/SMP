@@ -51,6 +51,7 @@ section{padding-block:38px}.band{background:var(--band)}
 .day small{grid-column:1/-1;color:var(--soft);font-size:14px;margin:-8px 0 10px}#viento:empty,#medido:empty,#nubes:empty,#sinalertas:empty{display:none}
 iframe{width:100%;height:min(75vh,480px);border:0;display:block}.links{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:14px;line-height:32px}
 h3{font-size:20px;line-height:1.2;margin:0 0 6px}#luna-h{display:flex;gap:20px;align-items:center;flex-wrap:wrap}#luna-h>div:last-child{flex:1 1 190px;display:grid;gap:6px}#luna-h h3{font-size:26px;font-weight:800}#luna-i{background:#071426;border-radius:50%;padding:16px;line-height:0}#luna .l{width:108px;height:108px}@media(min-width:760px){#luna .l{width:144px;height:144px}}#luna .s{width:52px;height:52px;background:#071426;border-radius:50%;padding:5px;margin-bottom:6px}
+#contar{border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;padding:0;min-height:44px;text-align:left}
 #sismo:empty,#sis-z:empty,#sis-e:empty{display:none}#sismo{margin:12px 0 0}#sismo button{border:1px solid rgb(255 255 255/.35);background:rgb(8 34 66/.38);color:#fff;font:inherit;text-align:left;cursor:pointer;display:inline-flex;gap:12px;align-items:center;min-height:44px;padding:8px 16px;border-radius:14px;line-height:1.25}#sismo b{font-size:22px}
 #sis{--sis:light-dark(#d9480f,#ff8a4c);--sis2:light-dark(#4a6076,#8fb0cf)}#sis-z b{display:block;font-size:26px;font-weight:800;line-height:1.2}#sis-z span{color:var(--soft)}#sis-e{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;max-width:380px;margin:12px 0 20px}#sis-e i{height:8px;border-radius:4px;background:var(--line)}#sis-e .si{background:var(--sis)}#sis-e .medio{background:var(--sis);opacity:.45}#sis-t{font-size:19px;font-weight:600;margin-bottom:20px}
 #sis-g{display:grid;gap:12px 40px;align-items:center}@media(min-width:760px){#sis-g{grid-template-columns:380px 1fr}}#sis-m svg{display:block;width:min(100%,380px);margin-top:14px}#sis svg text{font:600 12px Archivo,system-ui,sans-serif;fill:var(--ink)}#sis .k text,#sis .l text{font-size:10px;fill:var(--soft)}#sis .l{fill:var(--ink);paint-order:stroke;stroke:var(--band);stroke-width:3px;stroke-linejoin:round}
@@ -99,7 +100,7 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 <p class="note">Horarios calculados para esta localidad con <a href="https://github.com/cosinekitty/astronomy">Astronomy Engine</a>. Lluvias de estrellas según el <a href="https://www.imo.net/meteor-shower-calendar-2027/">calendario de la IMO</a>.</p></div></section>
 <section class="band"><div class="in"><h2>Ahora en cada localidad</h2><div id="zones"></div></div></section>
 <footer><div class="in"><p>Para alertas oficiales, consultá el <a id="oficial" href="https://www.smn.gob.ar/alertas">Servicio Meteorológico Nacional</a>.</p><p>Datos: <a href="https://open-meteo.com/">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.es">CC BY 4.0</a>), satélite y rayos <a href="https://registry.opendata.aws/noaa-goes/">GOES-19 de la NOAA</a>, <a href="https://www.smn.gob.ar/descarga-de-datos">SMN</a> y su <a href="https://registry.opendata.aws/smn-ar-wrf-dataset/">modelo de 4 km</a> (<a href="https://creativecommons.org/licenses/by/2.5/ar/">CC BY 2.5 AR</a>), <a href="https://portal.inmet.gov.br/">INMET</a>, <a href="https://www.ina.gob.ar/alerta/index.php">INA</a>, <a href="https://www.ventusky.com/">Ventusky</a>. SMP combina y corrige estos datos.</p><p>Con "Mi ubicación", la posición se redondea a cerca de 1 km. Se usa para pedir el pronóstico a Open-Meteo y mostrar el radar de Ventusky, y no se comparte con nadie más.</p>
-<p>SMP cuenta las visitas con <a href="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics</a>, sin cookies y sin identificar a nadie.</p>
+<p>SMP cuenta las visitas con <a href="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics</a>, sin cookies y sin identificar a nadie. <button type="button" id="contar"></button></p>
 <p><a href="resumen.html">Resumen del día en CABA, para copiar en WhatsApp</a></p>
 <p>Comparar con otros pronósticos:</p><div class="links" id="links"></div></div></footer>
 <script src="localidades.js"></script><script src="ajuste.js"></script><script src="rayos.js"></script><script src="alarmas.js"></script><script src="sismos.js"></script><script src="luna.js"></script><script src="cielo.js"></script>
@@ -107,7 +108,12 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 <script src="app.js"></script>
 <script>
 // Contador de visitas (Cloudflare Web Analytics, sin cookies). Solo en el sitio publicado, y sin contar los navegadores automáticos que hacen las portadas y las pruebas.
-if (location.hostname == "juanpablonegroarq.github.io" && !navigator.webdriver) {
+// Cada persona puede pedir que no se cuenten las suyas: queda guardado en ese dispositivo.
+const sinContar = () => { try { return localStorage.getItem("smp-sin-contar") == "1"; } catch { return false; } };
+const boton = document.getElementById("contar"), rotulo = () => boton.textContent = sinContar() ? "Tus visitas no se cuentan en este dispositivo. Volver a contarlas" : "No contar mis visitas en este dispositivo";
+boton.onclick = () => { try { sinContar() ? localStorage.removeItem("smp-sin-contar") : localStorage.setItem("smp-sin-contar", "1"); } catch {} rotulo(); };
+rotulo();
+if (location.hostname == "juanpablonegroarq.github.io" && !navigator.webdriver && !sinContar()) {
   const s = document.createElement("script");
   s.type = "module"; s.src = "https://static.cloudflareinsights.com/beacon.min.js"; s.dataset.cfBeacon = '{"token": "b6b739f6cd7c470fa687e8999ad4c4e8"}';
   document.body.append(s);
