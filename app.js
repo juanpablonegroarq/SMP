@@ -90,7 +90,7 @@ function render() {
   $("hero").className = { lluvia: "agua", nieve: "gris", rayo: "agua", nube: "gris", niebla: "gris" }[w.k] || (c.is_day ? "" : "noche");
   if (!c.is_day && $("hero").className != "noche") $("hero").className += " oscuro";
   $("sky").innerHTML = icon(w.k, c.is_day);
-  $("temp").textContent = n(c.temperature_2m) + "°"; $("sens").textContent = `Sensación ${n(c.apparent_temperature)}°`; ring();
+  bigTemp(n(c.temperature_2m)); $("sens").textContent = `Sensación ${n(c.apparent_temperature)}°`; ring();
   $("say").textContent = rainName(w, hours[0]) + ". " + luego;
   $("meta").textContent = `Datos de las ${c.time.slice(11, 16)}.`;
   const dir = ["norte","noreste","este","sudeste","sur","sudoeste","oeste","noroeste"][Math.round(c.wind_direction_10m / 45) % 8];
@@ -204,6 +204,11 @@ function warm(v) {
   const fill = TEMPS.find(t => v >= t[0])[1], [r, g, b] = [1, 3, 5].map(i => (parseInt(fill.slice(i, i + 2), 16) / 255) ** 2.2);
   return [fill, .2126 * r + .7152 * g + .0722 * b > .2 ? "#10253a" : "#fff"];
 }
+// Los dígitos van centrados: el signo menos y el de grados cuelgan a los costados, sin ocupar lugar.
+function bigTemp(v) {
+  const [, minus, digits] = /^([-−]?)(.*)$/.exec(v);
+  $("temp").innerHTML = `<span>${minus && `<i class="menos">${minus}</i>`}${digits}<i>°</i></span>`;
+}
 // Anillo de la portada: una vuelta son 12 horas. Afuera, una barra por hora: el color es la intensidad y el largo, los milímetros.
 // Adentro, la línea blanca de cada hora se llena según la probabilidad. Después, las horas, como en un reloj, y en el borde, la temperatura de cada una.
 // En los anillos de lluvia y temperatura, el tramo de cada hora va desde su número hasta el de la siguiente.
@@ -268,7 +273,7 @@ async function load() {
     const ok = data && render();
     if (ok) Alarmas.pronostico(data);
     $("note").innerHTML = `<div class="in">${ok ? `Sin conexión con el servicio. Se muestra lo último guardado, del ${data.current.time.slice(8, 10)}/${data.current.time.slice(5, 7)} a las ${data.current.time.slice(11, 16)}.` : "No se pudo obtener el tiempo. Revisá la conexión; la app reintenta sola."}</div>`;
-    if (!ok) { data = null; $("temp").textContent = "–°"; $("sens").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Sin datos por ahora."; $("aviso").textContent = ""; }
+    if (!ok) { data = null; bigTemp("–"); $("sens").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Sin datos por ahora."; $("aviso").textContent = ""; }
   }
 }
 function drawZones(now) {
@@ -299,7 +304,7 @@ function go(first) {
   if (next == cur) return;
   cur = next; data = null; hours = [];
   store.set("smp:ultima", cur.id); $("loc").value = cur.id; document.title = `${cur.titulo || cur.nombre}: SMP`;
-  $("place").textContent = cur.titulo || cur.nombre; $("temp").textContent = "–°"; $("sens").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Buscando el tiempo…"; $("meta").textContent = ""; $("main").hidden = true;
+  $("place").textContent = cur.titulo || cur.nombre; bigTemp("–"); $("sens").textContent = $("total").textContent = ""; $("anillo").innerHTML = $("sky").innerHTML = ""; $("say").textContent = "Buscando el tiempo…"; $("meta").textContent = ""; $("main").hidden = true;
   $("aviso").textContent = ""; $("aviso").className = "";
   const br = cur.zona == "Brasil";
   $("oficial").href = br ? "https://portal.inmet.gov.br/" : "https://www.smn.gob.ar/alertas";
