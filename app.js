@@ -222,7 +222,11 @@ function ring() {
     const [fill, ink] = warm(Math.round(h.v)), [x, y] = at(192, j * 30 + 15);
     return `<path fill="none" stroke="${fill}" stroke-width="24" d="${arc(192, j * 30 + 1.5, j * 30 + 28.5)}"/><text class="t" fill="${ink}" text-anchor="middle" x="${x}" y="${y}" dy=".36em">${n(h.v)}°</text>`;
   }).join("");
-  $("anillo").innerHTML = `<title>Temperatura de las próximas 12 horas: ${list.map((h, j) => `${hh(j)}, ${n(h.v)}°`).join("; ")}. Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.</title>${heat}${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/><g id="aguja">${NEEDLE}</g><g class="hs" text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${hh(j).slice(0, 2)}</text>`; }).join("")}</g>`;
+  // Salida y puesta del sol, en su minuto, dentro del anillo de las horas. Donde ese día el sol no sale o no se pone (Marambio), no hay línea.
+  const D = data.daily, sun = D.sunrise.flatMap((up, i) => { const down = D.sunset[i], h = up && down ? (Date.parse(down) - Date.parse(up)) / 36e5 : 0; return h > .1 && h < 23.9 ? [["Sale el sol", up], ["Se pone el sol", down]] : []; })
+    .map(([k, t]) => [k, t, (Date.parse(t) - Date.parse(list[0].t)) / 36e5]).filter(x => x[2] >= 0 && x[2] < 12);
+  const rays = sun.map(x => `<path class="sol" d="M${at(153, x[2] * 30)}L${at(177, x[2] * 30)}"/>`).join("");
+  $("anillo").innerHTML = `<title>Temperatura de las próximas 12 horas: ${list.map((h, j) => `${hh(j)}, ${n(h.v)}°`).join("; ")}. Lluvia de las próximas 12 horas: ${wet ? list.map((h, j) => kind(h) ? `${hh(j)}, ${kind(h)[0].toLowerCase()}, ${mm(h.mm)} mm, ${n(h.p)} %` : "").filter(Boolean).join("; ") : "sin lluvia prevista"}.${sun.map(x => ` ${x[0]} a las ${x[1].slice(11, 16)}.`).join("")}</title>${heat}${bars}<circle cx="180" cy="180" r="165" fill="none" stroke="#fff" stroke-width="24" opacity=".16"/>${rays}<g id="aguja">${NEEDLE}</g><g class="hs" text-anchor="middle">${list.map((h, j) => { const [x, y] = at(165, j * 30); return `<text ${j ? "" : 'class="a" '}x="${x}" y="${y}" dy=".36em">${hh(j).slice(0, 2)}</text>`; }).join("")}</g>`;
   needle();
 }
 // Dibujo de la aguja, como la de un cuentavueltas: el resplandor, la cuña roja, la base negra y su filo metálico.
