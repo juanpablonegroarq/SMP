@@ -17,7 +17,7 @@ const Rio = (() => {
     $("rio").hidden = river == null; $("rio-pla").hidden = $("viento").hidden = river !== ""; $("rio-par").hidden = !river;
   }
   // Altura de ahora en la portada, para las localidades que están sobre el río. Con marea importa que la medición sea reciente: se usa la escala más cercana que esté al día.
-  const COSTA = ["vicente-lopez", "san-isidro", "san-fernando", "tigre", "avellaneda", "quilmes", "la-plata", "escobar"], CAUCE = { "San Fernando": "Luján" };
+  const COSTA = ["vicente-lopez", "san-isidro", "san-fernando", "tigre", "avellaneda", "quilmes", "la-plata", "escobar", "zarate", "campana"], CAUCE = { "San Fernando": "Luján" };
   function cover(t) {
     const el = $("altura"), l = place.id == "aqui" ? place.cerca : place;
     el.replaceChildren();

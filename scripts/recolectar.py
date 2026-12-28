@@ -171,8 +171,18 @@ ESCALAS_DIARIAS = [
     (14, "Posadas", -27.3667, -55.8833, 9.8, 11.0, 12.0, "Paraná"),
     (19, "Corrientes", -27.4614, -58.8411, 1.83, 6.5, 7.0, "Paraná"),
     (20, "Barranqueras", -27.4833, -58.9333, 1.93, 6.0, 6.5, "Paraná"),
+    (22, "Bella Vista", -28.5184, -59.0593, 3.0, 6.0, 6.4, "Paraná"),
+    (23, "Goya", -29.1438, -59.273, 2.23, 5.2, 5.7, "Paraná"),
+    (24, "Reconquista", -29.2376, -59.5812, 2.18, 5.1, 5.3, "San Javier"),
+    (26, "La Paz", -30.7342, -59.6381, 2.38, 5.8, 6.15, "Paraná"),
     (29, "Paraná", -31.7181, -60.5189, 1.61, 4.7, 5.0, "Paraná"),
     (30, "Santa Fe", -31.6515, -60.7002, 2.0, 5.3, 5.7, "Paraná"),
+    (31, "Diamante", -32.0716, -60.6432, 2.4, 5.3, 5.5, "Paraná"),
+    (33, "San Lorenzo", -32.7336, -60.7257, 1.78, 5.2, 5.7, "Paraná"),
+    (34, "Rosario", -32.9433, -60.6308, 1.64, 5.0, 5.25, "Paraná"),
+    (35, "Villa Constitución", -33.2354, -60.3091, 1.3, 4.0, 4.5, "Paraná"),
+    (36, "San Nicolás", -33.342, -60.1895, 1.35, 4.2, 5.0, "Paraná"),
+    (38, "San Pedro", -33.6745, -59.6497, 0.84, 3.4, 3.6, "Paraná"),
     (57, "Formosa", -26.1833, -58.1753, 1.6, 7.8, 8.3, "Paraguay"),
     (68, "Santo Tomé", -28.55, -56.03, 1.32, 11.5, 12.5, "Uruguay"),
     (72, "Paso de los Libres", -29.72, -57.08, 0.9, 7.5, 8.5, "Uruguay"),
@@ -186,8 +196,8 @@ ESCALAS_MAREA = [
     (5907, "Zárate", -34.1, -59.01, 0.3, 2.0, 2.2, "Paraná de las Palmas"),
     (42, "Escobar", -34.3, -58.73, 0.2, 3.0, 3.5, "Paraná de las Palmas"),
 ]
-# Donde hay un sensor que mide cada hora en la misma escala, sus alturas reemplazan a la medición diaria: Paraná, en el túnel subfluvial.
-SENSORES = {29: 5901}
+# Donde hay un sensor que mide cada hora con el mismo cero (diferencias de hasta 8 cm en 25 días), sus alturas reemplazan a la medición diaria.
+SENSORES = {23: 6569, 26: 6354, 29: 5901, 31: 5900, 34: 5893, 35: 5905}
 
 
 def bajar(url, cabeceras=None, intentos=3):
@@ -287,6 +297,9 @@ def rio():
     vigentes = {}
     for s in ina("seriesProno", varId=2, all="false"):
         cod, emitido = s.get("sitecode"), s.get("forecastdate") or ""
+        # En las escalas diarias vale solo el pronóstico semanal: los modelos por hora no están ajustados a esas escalas.
+        if cod in diarias and s.get("cal_model") != "tabprono":
+            continue
         if emitido[:10] >= dia(-10 if cod in diarias else -2) and emitido > vigentes.get(cod, {}).get("forecastdate", ""):
             vigentes[cod] = s
 

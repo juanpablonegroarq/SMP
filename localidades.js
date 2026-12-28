@@ -30,6 +30,7 @@ const LOCALIDADES = [
   ["brandsen", "Brandsen", "Zona sur", -35.1684, -58.2343],
   ["alberti", "Alberti", "Provincia de Buenos Aires", -35.0316, -60.2803],
   ["arrecifes", "Arrecifes", "Provincia de Buenos Aires", -34.0631, -60.1026],
+  ["bahia-blanca", "Bahía Blanca", "Provincia de Buenos Aires", -38.7183, -62.2663],
   ["carlos-tejedor", "Carlos Tejedor", "Provincia de Buenos Aires", -35.3916, -62.4198],
   ["casbas", "Casbas", "Provincia de Buenos Aires", -36.7577, -62.5044],
   ["chascomus", "Chascomús", "Provincia de Buenos Aires", -35.5732, -58.0083],
@@ -71,12 +72,27 @@ const LOCALIDADES = [
   ["santiago-del-estero", "Santiago del Estero", "Capitales de provincia", -27.7951, -64.2615],
   ["ushuaia", "Ushuaia", "Capitales de provincia", -54.8019, -68.3030],
   ["viedma", "Viedma", "Capitales de provincia", -40.8135, -62.9967],
+  ["bella-vista", "Bella Vista (Corrientes)", "Costa del Paraná", -28.5094, -59.0426],
+  ["campana", "Campana", "Costa del Paraná", -34.1633, -58.9592],
+  ["diamante", "Diamante", "Costa del Paraná", -32.0664, -60.6384],
+  ["goya", "Goya", "Costa del Paraná", -29.1400, -59.2626],
+  ["la-paz", "La Paz (Entre Ríos)", "Costa del Paraná", -30.7417, -59.6450],
+  ["reconquista", "Reconquista", "Costa del Paraná", -29.1450, -59.6500],
+  ["rosario", "Rosario", "Costa del Paraná", -32.9468, -60.6393],
+  ["san-lorenzo", "San Lorenzo", "Costa del Paraná", -32.7494, -60.7355],
+  ["san-nicolas", "San Nicolás de los Arroyos", "Costa del Paraná", -33.3342, -60.2108],
+  ["san-pedro", "San Pedro", "Costa del Paraná", -33.6790, -59.6660],
+  ["villa-constitucion", "Villa Constitución", "Costa del Paraná", -33.2278, -60.3297],
+  ["zarate", "Zárate", "Costa del Paraná", -34.0981, -59.0286],
   ["colon", "Colón", "Río Uruguay", -32.2242, -58.1439],
   ["concepcion-del-uruguay", "Concepción del Uruguay", "Río Uruguay", -32.4845, -58.2321],
   ["concordia", "Concordia", "Río Uruguay", -31.3930, -58.0209],
   ["paso-de-los-libres", "Paso de los Libres", "Río Uruguay", -29.7125, -57.0877],
+  ["comodoro-rivadavia", "Comodoro Rivadavia", "Patagonia", -45.8641, -67.4966],
   ["el-bolson", "El Bolsón", "Patagonia", -41.9647, -71.5339],
+  ["el-calafate", "El Calafate", "Patagonia", -50.3379, -72.2648],
   ["esquel", "Esquel", "Patagonia", -42.9115, -71.3195],
+  ["puerto-madryn", "Puerto Madryn", "Patagonia", -42.7692, -65.0385],
   ["villa-la-angostura", "Villa La Angostura", "Patagonia", -40.7617, -71.6463],
   ["base-marambio", "Base Marambio", "Antártida e Islas Malvinas", -64.2410, -56.6268],
   ["puerto-argentino", "Puerto Argentino", "Antártida e Islas Malvinas", -51.6955, -57.8494],
@@ -85,4 +101,4 @@ const LOCALIDADES = [
 // El título, bajo el círculo, aclara el punto exacto del pronóstico.
 LOCALIDADES.find(l => l.id == "centro").titulo = "Centro de CABA (Obelisco)";
 // Localidades que reciben avisos de crecientes. Las del Río de la Plata y el Luján usan el pronóstico del INA para San Fernando.
-const JUNTO_AL_RIO = ["centro", "la-boca", "palermo", "vicente-lopez", "san-isidro", "san-fernando", "tigre", "avellaneda", "quilmes", "la-plata", "escobar", "corrientes", "formosa", "parana", "posadas", "resistencia", "santa-fe", "colon", "concepcion-del-uruguay", "concordia", "paso-de-los-libres"];
+const JUNTO_AL_RIO = ["centro", "la-boca", "palermo", "vicente-lopez", "san-isidro", "san-fernando", "tigre", "avellaneda", "quilmes", "la-plata", "escobar", "corrientes", "formosa", "parana", "posadas", "resistencia", "santa-fe", "bella-vista", "campana", "diamante", "goya", "la-paz", "reconquista", "rosario", "san-lorenzo", "san-nicolas", "san-pedro", "villa-constitucion", "zarate", "colon", "concepcion-del-uruguay", "concordia", "paso-de-los-libres"];
