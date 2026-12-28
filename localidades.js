@@ -36,6 +36,7 @@ const LOCALIDADES = [
   ["general-alvear", "General Alvear", "Provincia de Buenos Aires", -36.0217, -60.0145],
   ["general-conesa", "General Conesa (Tordillo)", "Provincia de Buenos Aires", -36.5209, -57.3249],
   ["general-madariaga", "General Madariaga", "Provincia de Buenos Aires", -37.0020, -57.1358],
+  ["junin", "Junín", "Provincia de Buenos Aires", -34.5939, -60.9464],
   ["labarden", "Labardén", "Provincia de Buenos Aires", -36.9482, -58.1036],
   ["laprida", "Laprida", "Provincia de Buenos Aires", -37.5442, -60.8010],
   ["las-flores", "Las Flores", "Provincia de Buenos Aires", -36.0143, -59.0999],
