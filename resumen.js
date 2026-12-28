@@ -31,7 +31,7 @@
     const hi = p.reduce((a, b) => b[1] > a[1] ? b : a), lo = p.reduce((a, b) => b[1] < a[1] ? b : a);
     return hi[1] >= e.alerta ? `🌊 Creciente del río: ${m(hi[1])} m en ${e.nombre}, ${at(hi)}.` : lo[1] <= e.bajas ? `🌊 Bajante del río: ${m(lo[1])} m en ${e.nombre}, ${at(lo)}.` : "";
   }
-  const head = d => ["*SMP: el tiempo en CABA*", long(d, { weekday: "long", day: "numeric", month: "long" }), ""];
+  const head = d => ["*SMP: el tiempo en CABA*", "Datos para el Centro (Obelisco)", long(d, { weekday: "long", day: "numeric", month: "long" }), ""];
   const foot = src => ["", `Hora por hora y radar: ${LINK}`, `Datos: ${src}`];
 
   // Open-Meteo da la lluvia de la hora anterior; por eso cada hora toma el valor de la siguiente.

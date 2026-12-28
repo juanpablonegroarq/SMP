@@ -2,7 +2,7 @@
 // En Brasil, sumá al final el código IBGE del municipio: con él se busca la estación del INMET más cercana.
 // id (sin espacios ni acentos, va en el enlace), nombre, zona, latitud, longitud.
 const LOCALIDADES = [
-  ["centro", "Centro", "CABA", -34.6037, -58.3816],
+  ["centro", "Centro de CABA", "CABA", -34.6037, -58.3816],
   ["palermo", "Palermo", "CABA", -34.5780, -58.4265],
   ["caballito", "Caballito", "CABA", -34.6190, -58.4430],
   ["la-boca", "La Boca", "CABA", -34.6345, -58.3631],
@@ -77,3 +77,5 @@ const LOCALIDADES = [
   ["puerto-argentino", "Puerto Argentino", "Antártida e Islas Malvinas", -51.6955, -57.8494],
   ["pipa", "Pipa", "Brasil", -6.2303, -35.0464, "2414209"]
 ].map(([id, nombre, zona, lat, lon, ibge]) => ({ id, nombre, zona, lat, lon, ibge }));
+// El título, bajo el círculo, aclara el punto exacto del pronóstico.
+LOCALIDADES.find(l => l.id == "centro").titulo = "Centro de CABA (Obelisco)";
