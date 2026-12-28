@@ -11,6 +11,7 @@ const Avisos = (() => {
   const lugar = () => { const l = place?.id == "aqui" ? place.cerca : place; return l && l.zona != "Brasil" && l.zona != "Antártida e Islas Malvinas" ? l : null; };
   const pedir = async (ruta, datos) => { const r = await fetch(URL_SERVICIO + ruta, { signal: AbortSignal.timeout(15000), ...(datos ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(datos) } : {}) }); if (!r.ok) throw Error("HTTP " + r.status); return r.json(); };
   const alta = (s, l) => { const j = s.toJSON(); return pedir("/alta", { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, loc: l.id, nombre: l.nombre }); };
+  const listo = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(Error("el navegador no activó el service worker")), 10000))]);
   const bytes = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 
   function render() {
@@ -27,7 +28,7 @@ const Avisos = (() => {
   const activar = () => hacer(async () => {
     const l = lugar(), permiso = await Notification.requestPermission();
     if (permiso != "granted") { nota = permiso == "denied" ? "Las notificaciones de SMP están bloqueadas. Podés permitirlas en los ajustes del dispositivo o del navegador." : ""; return; }
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await listo();
     let s = await reg.pushManager.getSubscription();
     // Si la suscripción se hizo con otra clave del servicio, no sirve: se hace de nuevo.
     const k = s?.options?.applicationServerKey, igual = k && String(new Uint8Array(k)) == String(bytes(clave));
@@ -43,8 +44,9 @@ const Avisos = (() => {
     if (!sirve && !falta) return;
     try {
       clave = (await pedir("/clave")).clave;
+      render(); // La tarjeta no espera al service worker: en algunos navegadores tarda o no llega.
       if (sirve) {
-        sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+        sub = await (await listo()).pushManager.getSubscription();
         const g = guardado(), l = g && LOCALIDADES.find(x => x.id == g.loc);
         // El navegador puede cambiar la dirección de envío: se avisa al servicio.
         if (sub && l && g.e != sub.endpoint) { await alta(sub, l); guardar({ ...g, e: sub.endpoint }); }
