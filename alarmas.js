@@ -57,26 +57,26 @@ const Alarmas = (() => {
   const nivel = (v, u) => u.filter(x => v >= x).length, at = t => Date.parse(t + ":00-03:00");
   let place, data, propias = [];
 
-  // Avisos propios para las próximas 72 horas, con el pronóstico horario y diario de Open-Meteo y la lluvia de otros modelos.
+  // Avisos propios de lluvia y viento para las próximas 24 horas, y de calor y frío para los próximos días, con el pronóstico horario y diario de Open-Meteo y la lluvia de otros modelos.
   function calcular(p, f, otros, now = Date.now()) {
-    const H = f.hourly, D = f.daily, U = REGION(p), out = [], i0 = H.time.findIndex(t => at(t) > now), N = Math.min(H.time.length, i0 + 72);
+    const H = f.hourly, D = f.daily, U = REGION(p), out = [], i0 = H.time.findIndex(t => at(t) > now), N = Math.min(H.time.length, i0 + 72), M = Math.min(N, i0 + PLAZO);
     // Los umbrales son para el continente y las islas: en la Antártida no se calculan avisos propios.
     if (i0 < 0 || p.lat < -60) return out;
     // Lluvia: el total de 12 o 24 horas. Al menos dos de los otros modelos tienen que dar la mitad.
     let top = null;
-    const suma = (v, i, h) => { let s = 0; for (let k = i; k < Math.min(i + h, N); k++) s += v[k] ?? 0; return s; };
+    const suma = (v, i, h) => { let s = 0; for (let k = i; k < Math.min(i + h, M); k++) s += v[k] ?? 0; return s; };
     const apoyo = (i, h, mm) => { const m = Object.entries(otros?.hourly || {}).filter(([k, v]) => k.startsWith("precipitation") && v.some(x => x != null)); return m.length < 2 || m.filter(([, v]) => suma(v, i, h) >= mm / 2).length >= 2; };
-    for (let i = i0; i < N; i++) for (const [h, u] of [[12, U.mm12], [24, U.mm24]]) {
+    for (let i = i0; i < M; i++) for (const [h, u] of [[12, U.mm12], [24, U.mm24]]) {
       const mm = suma(f.base?.mm ?? H.precipitation, i, h), k = nivel(mm, u);
-      if (k && (!top || k > top.nivel || k == top.nivel && mm > top.mm) && apoyo(i, h, mm)) top = { tipo: "lluvia", nivel: k, mm, desde: at(H.time[i]) - 36e5, hasta: at(H.time[Math.min(i + h, N) - 1]), texto: `Se esperan unos ${n(mm)} mm en ${h} horas.` };
+      if (k && (!top || k > top.nivel || k == top.nivel && mm > top.mm) && apoyo(i, h, mm)) top = { tipo: "lluvia", nivel: k, mm, desde: at(H.time[i]) - 36e5, hasta: at(H.time[Math.min(i + h, M) - 1]), texto: `Se esperan unos ${n(mm)} mm en ${h} horas.` };
     }
     if (top) out.push(top);
-    // Viento: dos horas seguidas por encima del umbral, sostenido o en ráfagas.
+    // Viento: dos horas seguidas por encima del umbral, sostenido o en ráfagas. Tiene que empezar en las próximas 24 horas; el final puede ser posterior.
     const g = i => Math.max(nivel(H.wind_speed_10m[i] ?? 0, U.viento), nivel(H.wind_gusts_10m[i] ?? 0, U.rafaga));
     let v = null;
     for (let i = i0; i < N - 1; i++) {
       const k = Math.min(g(i), g(i + 1));
-      if (!k || v && at(H.time[i]) > v.hasta + 6 * 36e5) continue;
+      if (!k || !v && i >= M || v && at(H.time[i]) > v.hasta + 6 * 36e5) continue;
       v ||= { tipo: "viento", nivel: 0, desde: at(H.time[i]) - 36e5, r: 0 };
       v.nivel = Math.max(v.nivel, k); v.hasta = at(H.time[i + 1]); v.r = Math.max(v.r, H.wind_gusts_10m[i] ?? 0, H.wind_gusts_10m[i + 1] ?? 0);
     }
@@ -99,6 +99,8 @@ const Alarmas = (() => {
     return out;
   }
 
+  // Las alertas de lluvia, tormenta y viento se muestran cuando faltan 24 horas o menos para que empiecen (pedido de Juan Pablo, 28/12/2026).
+  const PLAZO = 24, CORTAS = ["lluvia", "tormenta", "viento", "zonda"], pronto = (a, now) => !CORTAS.includes(a.tipo) || a.desde <= now + PLAZO * 36e5;
   // Oficiales vigentes para un lugar. Une las franjas seguidas del mismo nivel.
   function oficiales(p, now = Date.now()) {
     const id = p.sat ?? p.id, g = new Map();
@@ -108,7 +110,7 @@ const Alarmas = (() => {
       if (!g.has(k)) g.set(k, []);
       g.get(k).push(x);
     }
-    return [...g.values()].map(l => {
+    return [...g.values()].map(l => l.filter(a => pronto(a, now))).filter(l => l.length).map(l => {
       const f = [];
       for (const a of l.sort((a, b) => a.desde - b.desde)) { const u = f.findLast(x => x.nivel == a.nivel && a.desde <= x.hasta + 6e4); if (u) u.hasta = Math.max(u.hasta, a.hasta); else f.push({ ...a }); }
       const m = f.reduce((a, b) => b.nivel > a.nivel ? b : a);
@@ -144,9 +146,10 @@ const Alarmas = (() => {
     // Resumen en la portada, para que se vea sin bajar.
     const m = [...of, ...sin].reduce((a, b) => !a || b.nivel > a.nivel && !(a.titulo && !b.titulo) ? b : a, null), q = of.length + sin.length - 1;
     $("chapa").innerHTML = m ? `<button type="button" class="${m.titulo ? `n${m.nivel}` : `smp p${m.nivel}`}">${esc(m.titulo ? titulo(m) : `Atención: posible ${POSIBLE(m)}`)}${q ? ` y ${q} más` : ""}</button>` : "";
+    const id = place.sat ?? place.id, luego = (data?.alertas || []).some(a => a.ids.includes(id) && !pronto({ tipo: a.tipo, desde: Date.parse(a.desde) }, now));
     const edad = data ? (now - Date.parse(data.actualizado)) / 36e5 : 1 / 0, ar = place.lat < -20;
     const isla = place.lat < -60 || place.lat < -50 && place.lon > -62;  // Antártida y Malvinas: sin comprobar que el SMN emita alertas ahí
-    $("sinalertas").innerHTML = !ar || of.length ? "" : isla ? 'No pude comprobar si las alertas del SMN incluyen este lugar. Miralas en la <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">página del SMN</a>.' : (place.sat ?? place.id) && edad < 3 && !data.parcial ? `Sin alertas del SMN para ${esc(place.nombre)}, según los datos de las ${data.actualizado.slice(11, 16)}.` : 'No tengo datos recientes de alertas para este lugar. Miralas en la <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">página del SMN</a>.';
+    $("sinalertas").innerHTML = !ar || of.length ? "" : isla ? 'No pude comprobar si las alertas del SMN incluyen este lugar. Miralas en la <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">página del SMN</a>.' : id && edad < 3 && !data.parcial ? luego ? `Sin alertas del SMN para ${esc(place.nombre)} en las próximas 24 horas. Hay una para más adelante: <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">mirala en la página del SMN</a>.` : `Sin alertas del SMN para ${esc(place.nombre)}, según los datos de las ${data.actualizado.slice(11, 16)}.` : 'No tengo datos recientes de alertas para este lugar. Miralas en la <a href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">página del SMN</a>.';
   }
   async function refresh() {
     try { const r = await fetch("datos/alertas.json", { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); data = await r.json(); } catch (e) { console.error(e); }

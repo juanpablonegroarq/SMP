@@ -48,15 +48,16 @@ const Rio = (() => {
     wk = river && !e.marea;
     const at = wk ? short : when, name = river ? `río ${river}` : "Río de la Plata";
     $("rio-loc").replaceChildren(...list.map(x => new Option(x.nombre + (withP.includes(x) ? "" : " (sin pronóstico)"), x.nombre, false, x == e)));
-    const o = e.obs.at(-1), next = (e.prono || []).filter(p => p[0] >= t), top = next.length && next.reduce((a, b) => b[1] > a[1] ? b : a), low = next.length && next.reduce((a, b) => b[1] < a[1] ? b : a);
+    // Las crecientes se avisan hasta 3 días antes. Donde el INA solo pronostica a 1 y 2 semanas (Paraná), se usa ese dato.
+    const o = e.obs.at(-1), next = (e.prono || []).filter(p => p[0] >= t), pronto = next.filter(p => ms(p[0]) <= ms(t) + 72 * 36e5), plazo = pronto.length || !wk ? pronto : next, top = plazo.length && plazo.reduce((a, b) => b[1] > a[1] ? b : a), low = plazo.length && plazo.reduce((a, b) => b[1] < a[1] ? b : a);
     const before = o && e.obs.findLast(p => ms(o[0]) - ms(p[0]) >= 48 * 36e5), diff = before ? o[1] - before[1] : 0, trend = diff > .03 ? " y subiendo" : diff < -.03 ? " y bajando" : "";
     const over = wk && o ? o[1] >= e.evacuacion ? "nivel de evacuación" : o[1] >= e.alerta ? "alerta" : "" : "";
-    const title = wk ? (over ? `El ${river} está en ${over}${trend}` : top && top[1] >= e.alerta ? `El ${river} llegaría al nivel de ${top[1] >= e.evacuacion ? "evacuación" : "alerta"}` : `Altura del río ${river}`) : !next.length ? `Alturas del ${name}` : top[1] >= e.alerta ? `Creciente: el río${river ? " " + river : ""} llegaría a ${num(top[1])} m el ${when(top[0])}` : low[1] <= e.bajas ? `Bajante: el río${river ? " " + river : ""} bajaría a ${num(low[1])} m el ${when(low[0])}` : "Sin crecientes ni bajantes fuertes previstas";
-    $("rio-t").textContent = title; $("rio").classList.toggle("alerta", !!over || !!next.length && top[1] >= e.alerta);
+    const title = wk ? (over ? `El ${river} está en ${over}${trend}` : top && top[1] >= e.alerta ? `El ${river} llegaría al nivel de ${top[1] >= e.evacuacion ? "evacuación" : "alerta"}` : `Altura del río ${river}`) : !plazo.length ? `Alturas del ${name}` : top[1] >= e.alerta ? `Creciente: el río${river ? " " + river : ""} llegaría a ${num(top[1])} m el ${when(top[0])}` : low[1] <= e.bajas ? `Bajante: el río${river ? " " + river : ""} bajaría a ${num(low[1])} m el ${when(low[0])}` : "Sin crecientes ni bajantes fuertes previstas";
+    $("rio-t").textContent = title; $("rio").classList.toggle("alerta", !!over || !!plazo.length && top[1] >= e.alerta);
     const facts = [];
     if (o) facts.push([num(o[1]) + " m", `Última medición, ${at(o[0])}: ${state(o[1], e)}`]);
     if (wk) next.forEach(p => facts.push([num(p[1]) + " m", `Previsto para el ${at(p[0])}, entre ${num(p[2])} y ${num(p[3])} m: ${state(p[1], e)}`]));
-    else if (next.length) facts.push([num(top[1]) + " m", `Máxima prevista, ${when(top[0])}`], [num(low[1]) + " m", `Mínima prevista, ${when(low[0])}`]);
+    else if (plazo.length) facts.push([num(top[1]) + " m", `Máxima prevista, ${when(top[0])}`], [num(low[1]) + " m", `Mínima prevista, ${when(low[0])}`]);
     facts.push([num(e.alerta) + " m", `Alerta; evacuación, ${num(e.evacuacion)} m`]);
     $("rio-f").replaceChildren(...facts.map(f => { const d = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span"); b.textContent = f[0]; s.textContent = f[1]; d.append(b, s); return d; }));
     $("rio-p").replaceChildren(...peaks(next).slice(0, 8).map((p, i, a) => { const r = document.createElement("tr"), up = i ? p[1] > a[i - 1][1] : a[1] ? p[1] > a[1][1] : true; for (const c of [when(p[0]), up ? "Sube hasta" : "Baja hasta", num(p[1]) + " m", `${num(p[2])} a ${num(p[3])} m`]) { const d = document.createElement("td"); d.textContent = c; r.append(d); } return r; }));

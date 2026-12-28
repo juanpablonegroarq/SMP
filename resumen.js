@@ -21,15 +21,15 @@
     const a = w[0].h, b = w.at(-1).h + 1;
     return `${kind} ${top >= 50 ? "probable" : "posible"} entre las ${a} y las ${b} h (${own ? "" : "hasta "}${top} %).`;
   }
-  // Solo se nombra el río si el pronóstico del INA llega al nivel de alerta o al de aguas bajas.
+  // Solo se nombra el río si el pronóstico del INA llega al nivel de alerta en los próximos 3 días, o al de aguas bajas hasta mañana.
   function river(rio, now) {
     const e = rio?.escalas.find(x => !x.rio && x.prono?.length); if (!e) return "";
-    const t = now.toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T").slice(0, 16), lim = plus(t.slice(0, 10), 2);
+    const t = now.toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T").slice(0, 16), lim = plus(t.slice(0, 10), 2), lim3 = new Date(Date.parse(t + "Z") + 72 * 36e5).toISOString().slice(0, 16);
     if (Date.parse(t + "Z") - Date.parse(e.emitido + "Z") > 36 * 36e5) return "";
-    const p = e.prono.filter(x => x[0] >= t && x[0] < lim), at = x => `${long(x[0].slice(0, 10), { weekday: "long" }).toLowerCase()} a las ${x[0].slice(11, 16)}`, m = v => v.toFixed(2).replace(".", ",");
+    const p = e.prono.filter(x => x[0] >= t && x[0] <= lim3), q = p.filter(x => x[0] < lim), at = x => `${long(x[0].slice(0, 10), { weekday: "long" }).toLowerCase()} a las ${x[0].slice(11, 16)}`, m = v => v.toFixed(2).replace(".", ",");
     if (!p.length) return "";
-    const hi = p.reduce((a, b) => b[1] > a[1] ? b : a), lo = p.reduce((a, b) => b[1] < a[1] ? b : a);
-    return hi[1] >= e.alerta ? `🌊 Creciente del río: ${m(hi[1])} m en ${e.nombre}, ${at(hi)}.` : lo[1] <= e.bajas ? `🌊 Bajante del río: ${m(lo[1])} m en ${e.nombre}, ${at(lo)}.` : "";
+    const hi = p.reduce((a, b) => b[1] > a[1] ? b : a), lo = q.length && q.reduce((a, b) => b[1] < a[1] ? b : a);
+    return hi[1] >= e.alerta ? `🌊 Creciente del río: ${m(hi[1])} m en ${e.nombre}, ${at(hi)}.` : lo && lo[1] <= e.bajas ? `🌊 Bajante del río: ${m(lo[1])} m en ${e.nombre}, ${at(lo)}.` : "";
   }
   const head = d => ["*SMP: el tiempo en CABA*", "Datos para el Centro (Obelisco)", long(d, { weekday: "long", day: "numeric", month: "long" }), ""];
   const foot = src => ["", `Hora por hora y radar: ${LINK}`, `Datos: ${src}`];
