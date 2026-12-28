@@ -10,6 +10,7 @@ const LOCALIDADES = [
   ["villa-urquiza", "Villa Urquiza", "CABA", -34.5735, -58.4880],
   ["vicente-lopez", "Vicente López", "Zona norte", -34.5270, -58.4790],
   ["san-isidro", "San Isidro", "Zona norte", -34.4708, -58.5286],
+  ["san-fernando", "San Fernando", "Zona norte", -34.4417, -58.5586],
   ["tigre", "Tigre", "Zona norte", -34.4260, -58.5796],
   ["escobar", "Escobar", "Zona norte", -34.3490, -58.7950],
   ["pilar", "Pilar", "Zona norte", -34.4587, -58.9142],
@@ -80,4 +81,4 @@ const LOCALIDADES = [
 // El título, bajo el círculo, aclara el punto exacto del pronóstico.
 LOCALIDADES.find(l => l.id == "centro").titulo = "Centro de CABA (Obelisco)";
 // Localidades que reciben avisos de crecientes. Las del Río de la Plata y el Luján usan el pronóstico del INA para San Fernando.
-const JUNTO_AL_RIO = ["centro", "la-boca", "palermo", "vicente-lopez", "san-isidro", "tigre", "avellaneda", "quilmes", "la-plata", "escobar", "corrientes", "formosa", "parana", "posadas", "resistencia", "santa-fe", "colon", "concepcion-del-uruguay", "concordia", "paso-de-los-libres"];
+const JUNTO_AL_RIO = ["centro", "la-boca", "palermo", "vicente-lopez", "san-isidro", "san-fernando", "tigre", "avellaneda", "quilmes", "la-plata", "escobar", "corrientes", "formosa", "parana", "posadas", "resistencia", "santa-fe", "colon", "concepcion-del-uruguay", "concordia", "paso-de-los-libres"];
