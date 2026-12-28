@@ -1,7 +1,9 @@
-// Servicio para SMP, con dos direcciones:
+// Servicio para SMP, con tres partes:
 //   /     últimos informes de los aeropuertos (METAR, de la NOAA), en el formato de datos/aeropuertos.json.
 //   /smn  última medición de cada estación del SMN (datos abiertos), que se renueva cada hora.
-// Va en Cloudflare Workers. No usa claves ni guarda datos de quien consulta. El mismo criterio está en leer_metar() y observaciones(), de scripts/recolectar.py.
+//   /push  alertas al celular: guarda a quién avisar y, cada minuto (Cron Trigger), manda lo nuevo de datos/avisos.json.
+// Va en Cloudflare Workers. Para /push necesita un espacio KV vinculado con el nombre AVISOS y un Cron Trigger "* * * * *".
+// Guarda solo la dirección de envío que da cada navegador y la localidad elegida, hasta que la persona se da de baja. El mismo criterio está en leer_metar() y observaciones(), de scripts/recolectar.py.
 const SITIO = "https://juanpablonegroarq.github.io";
 const FUENTE = "https://aviationweather.gov/api/data/metar?format=json&hours=2&ids=";
 const AEROPUERTOS = {
@@ -59,13 +61,126 @@ export function observaciones(texto) {
   return salida;
 }
 
+// --- Alertas al celular (Web Push: RFC 8030, 8291 y 8292) ---
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const des64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+const utf = s => new TextEncoder().encode(s);
+const unir = (...l) => { const r = new Uint8Array(l.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of l) { r.set(x, i); i += x.length; } return r; };
+const SERVIDORES = [/^fcm\.googleapis\.com$/, /\.push\.apple\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/];
+const POR_TANDA = 8; // Una tanda por minuto: el plan gratis da 10 ms de cálculo por ejecución, y cifrar cada mensaje lleva menos de 1 ms.
+
+// Cifra el mensaje para que solo pueda leerlo el navegador que se suscribió.
+export async function cifrar(texto, p256dh, auth) {
+  const ecdh = { name: "ECDH", namedCurve: "P-256" }, ua = des64(p256dh), sal = crypto.getRandomValues(new Uint8Array(16));
+  const par = await crypto.subtle.generateKey(ecdh, true, ["deriveBits"]), publica = new Uint8Array(await crypto.subtle.exportKey("raw", par.publicKey));
+  const comun = await crypto.subtle.deriveBits({ name: "ECDH", public: await crypto.subtle.importKey("raw", ua, ecdh, false, []) }, par.privateKey, 256);
+  const hkdf = async (ikm, salt, info, n) => crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]), n * 8);
+  const ikm = await hkdf(comun, des64(auth), unir(utf("WebPush: info\0"), ua, publica), 32);
+  const clave = await crypto.subtle.importKey("raw", await hkdf(ikm, sal, utf("Content-Encoding: aes128gcm\0"), 16), "AES-GCM", false, ["encrypt"]);
+  const iv = await hkdf(ikm, sal, utf("Content-Encoding: nonce\0"), 12), cifrado = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, clave, unir(utf(texto), new Uint8Array([2])));
+  return unir(sal, new Uint8Array([0, 0, 16, 0, 65]), publica, new Uint8Array(cifrado));
+}
+// Firma que identifica a este servicio ante el servidor de cada navegador.
+export async function firmar(origen, clave) {
+  const parte = o => b64(utf(JSON.stringify(o))), datos = parte({ typ: "JWT", alg: "ES256" }) + "." + parte({ aud: origen, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: SITIO + "/SMP/" });
+  const k = await crypto.subtle.importKey("jwk", clave.privada, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  return `vapid t=${datos}.${b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k, utf(datos)))}, k=${clave.publica}`;
+}
+async function mandar(s, mensaje, clave, firmas) {
+  const origen = new URL(s.e).origin;
+  firmas[origen] ||= firmar(origen, clave);
+  const r = await fetch(s.e, { method: "POST", headers: { authorization: await firmas[origen], "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: "21600", urgency: "high" }, body: await cifrar(JSON.stringify(mensaje), s.p, s.a) });
+  await r.body?.cancel();
+  return r.status;
+}
+const nombre = async e => "s:" + b64(await crypto.subtle.digest("SHA-256", utf(e)));
+const leerAvisos = async () => { const r = await fetch(SITIO + "/SMP/datos/avisos.json", { cf: { cacheTtl: 60, cacheEverything: true } }); if (!r.ok) throw Error("avisos.json respondió " + r.status); return r.json(); };
+const mensaje = a => ({ titulo: a.titulo, texto: a.texto, loc: a.loc, tag: a.loc + "-" + a.tipo });
+
+async function push(pedido, env, ruta, responder) {
+  const clave = env.AVISOS && await env.AVISOS.get("clave", "json");
+  if (!clave) return responder({ error: "las alertas todavía no están activas" }, 503);
+  if (ruta == "/push/clave" && pedido.method == "GET") return responder({ clave: clave.publica });
+  if (pedido.method != "POST" || pedido.headers.get("origin") != SITIO) return responder({ error: "pedido no válido" }, 400);
+  const c = await pedido.json().catch(() => ({})), e = String(c.endpoint || "");
+  let url; try { url = new URL(e); } catch { return responder({ error: "dirección no válida" }, 400); }
+  if (url.protocol != "https:" || !SERVIDORES.some(x => x.test(url.hostname))) return responder({ error: "servidor de avisos desconocido" }, 400);
+  const id = await nombre(e);
+  if (ruta == "/push/baja") { await env.AVISOS.delete(id); return responder({ ok: true }); }
+  if (ruta != "/push/alta" || !/^[a-z-]{2,40}$/.test(c.loc) || !/^[\w-]{87}$/.test(c.p256dh) || !/^[\w-]{22}$/.test(c.auth)) return responder({ error: "faltan datos" }, 400);
+  const s = { e, p: c.p256dh, a: c.auth, l: c.loc };
+  if (utf(JSON.stringify(s)).length > 1000) return responder({ error: "dirección demasiado larga" }, 400);
+  const antes = await env.AVISOS.getWithMetadata(id);
+  if (antes.metadata?.l == c.loc) return responder({ ok: true });
+  // Primer aviso: confirma que funciona y cuenta lo que ya está vigente. Si no se puede entregar, no se guarda.
+  const hay = await leerAvisos().then(d => d.avisos.filter(a => a.loc == c.loc)).catch(() => []);
+  const estado = await mandar(s, { titulo: "Alertas activadas", texto: (hay.length ? `Vigentes para ${String(c.nombre || "").slice(0, 60) || "tu localidad"}: ${hay.map(a => a.titulo).join("; ")}.` : `Te vamos a avisar cuando haya alertas para ${String(c.nombre || "").slice(0, 60) || "tu localidad"}.`), loc: c.loc, tag: "alta" }, clave, {});
+  if (estado >= 300) return responder({ error: "el servidor de avisos respondió " + estado }, 502);
+  await env.AVISOS.put(id, "", { metadata: s });
+  return responder({ ok: true });
+}
+
+// Compara lo vigente con lo ya avisado. Avisa de nuevo solo si sube el nivel o si pasaron 12 horas sin esa alerta.
+export function novedades(avisos, estado, ahora = Date.now()) {
+  const nuevas = []; let cambio = false;
+  for (const a of avisos) {
+    const k = a.loc + "|" + a.tipo, v = estado[k], vigente = v && ahora - v.t < 12 * 36e5;
+    if (!vigente || a.nivel > v.n) nuevas.push(a);
+    if (!vigente || a.nivel > v.n || ahora - v.t > 36e5) { estado[k] = { n: vigente ? Math.max(a.nivel, v.n) : a.nivel, t: ahora }; cambio = true; }
+  }
+  for (const k in estado) if (ahora - estado[k].t > 48 * 36e5) { delete estado[k]; cambio = true; }
+  return { nuevas, cambio };
+}
+export async function revisar(env) {
+  const kv = env.AVISOS;
+  let clave = await kv.get("clave", "json");
+  if (!clave) {
+    const par = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    clave = { publica: b64(await crypto.subtle.exportKey("raw", par.publicKey)), privada: await crypto.subtle.exportKey("jwk", par.privateKey) };
+    await kv.put("clave", JSON.stringify(clave));
+  }
+  const cola = await kv.get("cola", "json") || [], largo = cola.length, estado = await kv.get("estado", "json") || {};
+  const datos = await leerAvisos().catch(e => (console.error(e), null));
+  // Si los datos son de hace más de 3 horas, no se avisa nada nuevo.
+  if (datos && Date.now() - Date.parse(datos.actualizado) < 3 * 36e5) {
+    const { nuevas, cambio } = novedades(datos.avisos, estado);
+    if (nuevas.length) {
+      let cursor;
+      do {
+        const l = await kv.list({ prefix: "s:", cursor });
+        for (const k of l.keys) for (const a of nuevas) if (k.metadata?.l == a.loc) cola.push({ k: k.name, s: k.metadata, m: mensaje(a), t: Date.now(), n: 0 });
+        cursor = l.list_complete ? null : l.cursor;
+      } while (cursor);
+    }
+    // Primero la cola y después lo avisado: si algo se corta, es preferible repetir un aviso que perderlo.
+    if (cola.length > largo) await kv.put("cola", JSON.stringify(cola));
+    if (cambio) await kv.put("estado", JSON.stringify(estado));
+  }
+  if (!cola.length) return;
+  const tanda = cola.splice(0, POR_TANDA), firmas = {};
+  await Promise.all(tanda.map(async x => {
+    if (Date.now() - x.t > 6 * 36e5) return;
+    const r = await mandar(x.s, x.m, clave, firmas).catch(() => 599);
+    if (r == 404 || r == 410 || r == 403) await kv.delete(x.k);
+    else if ((r == 429 || r >= 500) && x.n < 3) cola.push({ ...x, n: x.n + 1 });
+  }));
+  await kv.put("cola", JSON.stringify(cola));
+}
+
 export default {
-  async fetch(pedido) {
+  async scheduled(evento, env) { await revisar(env); },
+  async fetch(pedido, env = {}) {
     const cabeceras = { "access-control-allow-origin": SITIO, "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=60" };
     const responder = (cuerpo, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: cabeceras });
+    const ruta = new URL(pedido.url).pathname;
+    if (ruta.startsWith("/push/")) {
+      Object.assign(cabeceras, { "cache-control": "no-store", "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET, POST" });
+      if (pedido.method == "OPTIONS") return new Response(null, { status: 204, headers: cabeceras });
+      try { return await push(pedido, env, ruta, responder); } catch (e) { console.error(e); return responder({ error: "no se pudo completar" }, 502); }
+    }
     if (pedido.method != "GET") return responder({ error: "solo GET" }, 405);
     try {
-      if (new URL(pedido.url).pathname == "/smn") {
+      if (ruta == "/smn") {
         const r = await fetch(SMN, { headers: { "user-agent": "weather-app" }, cf: { cacheTtl: 180, cacheEverything: true } });
         if (!r.ok) throw Error("el SMN respondió " + r.status);
         const obs = observaciones(await abrir(await r.arrayBuffer()));

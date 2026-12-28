@@ -79,3 +79,5 @@ const LOCALIDADES = [
 ].map(([id, nombre, zona, lat, lon, ibge]) => ({ id, nombre, zona, lat, lon, ibge }));
 // El título, bajo el círculo, aclara el punto exacto del pronóstico.
 LOCALIDADES.find(l => l.id == "centro").titulo = "Centro de CABA (Obelisco)";
+// Localidades que reciben avisos de crecientes. Las del Río de la Plata y el Luján usan el pronóstico del INA para San Fernando.
+const JUNTO_AL_RIO = ["centro", "la-boca", "palermo", "vicente-lopez", "san-isidro", "tigre", "avellaneda", "quilmes", "la-plata", "escobar", "corrientes", "formosa", "parana", "posadas", "resistencia", "santa-fe", "colon", "concepcion-del-uruguay", "concordia", "paso-de-los-libres"];

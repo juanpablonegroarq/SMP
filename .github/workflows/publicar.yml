@@ -26,6 +26,8 @@ jobs:
           cp -r *.html *.js *.png *.svg *.webmanifest datos _site/
           sed -i -E "s/src=\"([a-z]+)\.js\"/src=\"\1.js?v=${GITHUB_SHA::7}\"/g" _site/index.html _site/resumen.html
           grep -c "?v=" _site/index.html
+      - name: Redactar los avisos para los celulares
+        run: node scripts/avisos.mjs _site || true
       - name: Crear la portada y la página de cada localidad
         run: |
           npm install --no-save --no-package-lock --silent playwright-core@1 || true
