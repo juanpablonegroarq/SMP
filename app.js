@@ -288,6 +288,41 @@ async function load() {
 function drawZones(now) {
   $("zones").innerHTML = zones.map(z => `<div><h3>${z}</h3>${LOCALIDADES.map((l, i) => { const c = now?.[i]?.current, code = c && Ajuste.ahora(c.weather_code > 50 && c.weather_code < 58 && c.precipitation < .1 ? Ajuste.cielo(c.cloud_cover) : c.weather_code, Ajuste.visto(sat, l.id, c.is_day), Rayos.cerca(l), c.precipitation * 4, measured(l)); return l.zona != z ? "" : `<a href="${l.id}/" data-id="${l.id}"${l == cur ? ' aria-current="true"' : ""}><span>${l.nombre}</span>${c ? svg(code, c.is_day) : ""}<b>${c ? n(l == cur && data ? data.current.temperature_2m : Ajuste.actual(c, corr, smn, l, air)) + "°" : "–"}</b></a>`; }).join("")}</div>`).join("");
 }
+// "Tus lugares": hasta cuatro localidades elegidas, guardadas solo en el equipo, con el tiempo de ahora y lo que queda del día.
+let suyas = [], suyasTick = 0;
+const elegidas = () => (store.get("smp:lugares") || []).map(find).filter(Boolean).slice(0, 4);
+async function loadTuyas() {
+  const l = elegidas(); drawTuyas(); if (!l.length) return;
+  suyasTick = Date.now();
+  try {
+    const at = { latitude: l.map(x => x.lat), longitude: l.map(x => x.lon), forecast_days: 2 };
+    const [d, others, own] = await Promise.all([api({ ...at, current: "temperature_2m,is_day,weather_code,wind_speed_10m", hourly: "temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,wind_speed_10m", daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" }), api({ ...at, hourly: "precipitation,temperature_2m,wind_speed_10m", models: Ajuste.MODELOS }).catch(e => console.error(e)), fetch("datos/modelo.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null)]);
+    const o = [].concat(others ?? []);
+    suyas = [].concat(d).map((x, k) => ({ id: l[k].id, d: Ajuste.firme(x, o[k], own, l[k].id) }));
+  } catch (e) { console.error(e); suyasTick = 0; }
+  drawTuyas();
+}
+function drawTuyas() {
+  const l = elegidas(), box = $("tuyas"), falta = cur && cur != aqui && !l.includes(cur) && l.length < 4;
+  $("tuyas-t").hidden = !l.length; box.hidden = !l.length && !falta;
+  $("tuyas-l").innerHTML = l.map(p => {
+    const s = suyas.find(x => x.id == p.id); let r = "<b>–</b>";
+    if (s) {
+      const d = Ajuste.satelital(Ajuste.observado(Ajuste.temperatura(structuredClone(s.d), corr, smn, p, air), stations(), p), sat, p.id), H = d.hourly, c = d.current, key = new Date().toLocaleString("sv-SE", { timeZone: TZ }).replace(" ", "T").slice(0, 13);
+      const h = H.time.map((t, k) => ({ t, h: +t.slice(11, 13), p: H.precipitation_probability[k + 1], p6: H.prob6?.[k + 1], p12: H.prob12?.[k + 1], c: H.weather_code[k + 1], mm: H.precipitation?.[k + 1] })).filter(x => x.t.slice(0, 13) >= key && x.t.slice(0, 10) == key.slice(0, 10)), ll = h.length ? Ajuste.lluviaHoy(h).p : 0, j = Math.max(0, d.daily.time.indexOf(key.slice(0, 10)));
+      const code = Ajuste.ahora(c.weather_code, Ajuste.visto(sat, p.id, c.is_day), Rayos.cerca(p), h[0]?.mm, measured(p));
+      r = `${svg(code, c.is_day)}<b>${n(p == cur && data ? data.current.temperature_2m : c.temperature_2m)}°</b><small>${n(d.daily.temperature_2m_min[j])}° a ${n(d.daily.temperature_2m_max[j])}°${ll >= 20 ? `<br>Lluvia: ${n(ll)} %` : ""}</small>`;
+    }
+    return `<li><a href="${p.id}/" data-id="${p.id}"${p == cur ? ' aria-current="true"' : ""}><span>${p.nombre}</span>${r}</a><button type="button" data-x="${p.id}" aria-label="Sacar ${p.nombre} de tus lugares">×</button></li>`;
+  }).join("");
+  $("tuyas-mas").hidden = !falta; if (falta) $("tuyas-mas").textContent = `Agregar ${cur.nombre} a tus lugares`;
+}
+$("tuyas-mas").onclick = () => { store.set("smp:lugares", [...elegidas().map(x => x.id), cur.id]); loadTuyas(); };
+$("tuyas-l").onclick = e => {
+  const x = e.target.closest("[data-x]"), a = e.target.closest("a");
+  if (x) { store.set("smp:lugares", elegidas().map(l => l.id).filter(id => id != x.dataset.x)); drawTuyas(); $("tuyas-mas").focus(); }
+  else if (a && !(e.metaKey || e.ctrlKey || e.shiftKey)) { e.preventDefault(); visit(a.dataset.id); }
+};
 let now, corr, zoneTick = 0;
 // Una consulta por localidad: se repite cada media hora para no agotar el límite diario de Open-Meteo.
 // El listado pide el tiempo de todas las localidades: solo cuando se lo está por ver, para no gastar el límite diario de Open-Meteo.
@@ -319,7 +354,7 @@ function go(first) {
   $("oficial").href = br ? "https://portal.inmet.gov.br/" : "https://www.smn.gob.ar/alertas";
   $("oficial").textContent = br ? "Instituto Nacional de Meteorología de Brasil (INMET)" : "Servicio Meteorológico Nacional";
   $("links").innerHTML = [["Ventusky", `https://www.ventusky.com/?p=${cur.lat};${cur.lon};9&l=radar`], ["Windguru", "https://www.windguru.cz/"], ["AccuWeather", "https://www.accuweather.com/"], ...(br ? [] : [["Radar del SMN", "https://www.smn.gob.ar/radar"]])].map(l => `<a href="${l[1]}">${l[0]}</a>`).join("");
-  drawZones(now); load(); loadInmet(); Rio.go(cur); Mareas.go(cur); Rayos.go(cur); Alarmas.go(cur); Avisos.go(cur); Vecinos.go(cur); Luna.go(cur); Sismos.go(cur); Camaras.go(cur); ventusky(); if (!first) scrollTo(0, 0);
+  drawZones(now); drawTuyas(); load(); loadInmet(); Rio.go(cur); Mareas.go(cur); Rayos.go(cur); Alarmas.go(cur); Avisos.go(cur); Vecinos.go(cur); Luna.go(cur); Sismos.go(cur); Camaras.go(cur); ventusky(); if (!first) scrollTo(0, 0);
 }
 // Ubicación del celular. Se redondea a 0,01 grados (cerca de 1 km) antes de usarla y se guarda solo en el equipo.
 function setHere({ lat, lon }) {
@@ -365,7 +400,7 @@ async function loadSmn() {
     for (const e of smn.estaciones) { const o = obs[e.nombre] ?? obs[`${e.nombre} Airport (Islas Malvinas)`] ?? obs[e.nombre.replace("de los", "De Los")]; if (o && !(e.obs?.hora >= o.hora)) e.obs = o; }
   } catch (e) { console.error(e); }
   if (data) render();
-  drawZones(now);
+  drawZones(now); drawTuyas();
 }
 // Nubes que ve el satélite GOES-19 sobre cada localidad.
 async function loadSat() {
@@ -373,7 +408,7 @@ async function loadSat() {
   try { const r = await fetch("datos/satelite.json", { cache: "no-cache" }); if (!r.ok) throw Error("HTTP " + r.status); sat = await r.json(); } catch (e) { console.error(e); }
   await rays;
   if (data) render();
-  drawZones(now);
+  drawZones(now); drawTuyas();
 }
 // Brasil: última medición de la estación automática del INMET más cercana al municipio. Las horas vienen en UTC.
 async function loadInmet() {
@@ -419,11 +454,11 @@ $("s-copy").onclick = async () => {
 $("s-more").onclick = () => { menu(false); navigator.share({ title: "SMP", ...shared() }).catch(() => {}); };
 document.addEventListener("click", e => { if (!$("sbox").contains(e.target)) menu(false); });
 document.addEventListener("keydown", e => { if (e.key == "Escape" && !$("smenu").hidden) { menu(false); $("share").focus(); } });
-const refresh = () => { tick = Date.now(); if (cur == aqui) locate(true); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); loadSmn(); loadSat(); loadInmet(); Vecinos.refresh(); Rio.refresh(); Mareas.refresh(); Luna.refresh(); Camaras.refresh(); };
+const refresh = () => { tick = Date.now(); if (cur == aqui) locate(true); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); if (tick - suyasTick > 29 * 60e3) loadTuyas(); loadSmn(); loadSat(); loadInmet(); Vecinos.refresh(); Rio.refresh(); Mareas.refresh(); Luna.refresh(); Camaras.refresh(); };
 const ro = new ResizeObserver(() => { draw(); drawRain(); }); ro.observe($("chart")); ro.observe($("lluvia-c"));
 new IntersectionObserver((e, o) => { if (e.some(x => x.isIntersecting)) { o.disconnect(); zonesSeen = true; loadZones(); } }, { rootMargin: "600px" }).observe($("zones"));
 const gps = navigator.geolocation && store.get("smp:gps"); if (gps) setHere(gps);
-showView(); go(true); if (cur == aqui) locate(true); drawZones(); loadSmn(); loadSat(); Vecinos.alCambiar(() => { if (data) render(); }); Vecinos.refresh(); Camaras.refresh(); Rio.refresh(); tick = Date.now();
+showView(); go(true); if (cur == aqui) locate(true); drawZones(); loadTuyas(); loadSmn(); loadSat(); Vecinos.alCambiar(() => { if (data) render(); }); Vecinos.refresh(); Camaras.refresh(); Rio.refresh(); tick = Date.now();
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
 // Al cambiar la hora, el anillo se corre sin esperar la próxima actualización.
 let shownHour = new Date().getHours();
