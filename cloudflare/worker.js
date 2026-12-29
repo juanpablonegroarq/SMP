@@ -6,6 +6,7 @@
 //   Además, tres veces por hora le pide a GitHub que actualice SMP. Necesita el secreto GITHUB_TOKEN: una clave de GitHub que solo pueda usar Actions en este repositorio.
 //   /comparacion  diferencia promedio entre una estación particular y el observatorio del SMN. Es privada: nunca muestra sus mediciones ni dónde está.
 //   Necesita los secretos ECOWITT_APP_KEY, ECOWITT_API_KEY y ECOWITT_MAC. Sin ellos no hace nada.
+//   /casa  las mediciones de esa estación, solo para quien abrió el enlace privado. El servicio crea ese enlace y lo guarda en KV, en "casa:enlace"; si se borra de ahí, crea otro y el anterior deja de servir.
 // Va en Cloudflare Workers. Para /push necesita un espacio KV vinculado con el nombre AVISOS y un Cron Trigger "* * * * *".
 // Guarda solo la dirección de envío que da cada navegador, la localidad elegida y si quiere el aviso de lluvia, hasta que la persona se da de baja. El mismo criterio está en leer_metar() y observaciones(), de scripts/recolectar.py.
 const SITIO = "https://juanpablonegroarq.github.io";
@@ -219,13 +220,13 @@ export async function actualizar(env, momento = Date.now()) {
 // Cada 10 minutos guarda la última medición en KV, y cada media hora la compara con la del SMN de la misma hora.
 const REFERENCIA = "Buenos Aires"; // Como nombra el SMN al observatorio de Villa Ortúzar.
 export async function medir(env) {
-  const q = new URLSearchParams({ application_key: env.ECOWITT_APP_KEY, api_key: env.ECOWITT_API_KEY, mac: env.ECOWITT_MAC.trim(), call_back: "outdoor,wind", temp_unitid: 1, wind_speed_unitid: 7 });
+  const q = new URLSearchParams({ application_key: env.ECOWITT_APP_KEY, api_key: env.ECOWITT_API_KEY, mac: env.ECOWITT_MAC.trim(), call_back: "outdoor,wind,pressure,rainfall,rainfall_piezo", temp_unitid: 1, wind_speed_unitid: 7, pressure_unitid: 3, rainfall_unitid: 12 });
   const r = await fetch("https://api.ecowitt.net/api/v3/device/real_time?" + q).catch(() => { throw Error("no se pudo conectar"); });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.code !== 0) throw Error(`Ecowitt respondió ${j.code ?? r.status}`); // Sin la dirección: lleva las claves.
   const v = x => { const n = parseFloat(x?.value); return Number.isFinite(n) ? n : null; }, o = j.data?.outdoor;
   if (v(o?.temperature) == null) throw Error("la estación no mandó temperatura");
-  return [Number(o.temperature.time) * 1000, v(o.temperature), v(o.humidity), v(j.data.wind?.wind_speed)];
+  return [Number(o.temperature.time) * 1000, v(o.temperature), v(o.humidity), v(j.data.wind?.wind_speed), v(j.data.wind?.wind_gust), v(j.data.pressure?.relative), v(j.data.rainfall?.daily ?? j.data.rainfall_piezo?.daily), v(j.data.rainfall?.rain_rate ?? j.data.rainfall_piezo?.rain_rate)];
 }
 // Empareja la medición del SMN con la de la estación más cercana en hora, a 10 minutos como mucho.
 export function emparejar(c, obs) {
@@ -240,11 +241,12 @@ export function emparejar(c, obs) {
 export async function casa(env, momento = Date.now()) {
   const minuto = new Date(momento).getUTCMinutes();
   if (!env.ECOWITT_APP_KEY || !env.ECOWITT_API_KEY || !env.ECOWITT_MAC || minuto % 10 != 8) return "nada";
+  if (!await env.AVISOS.get("casa:enlace")) await env.AVISOS.put("casa:enlace", `${SITIO}/SMP/#mi-estacion=${b64(crypto.getRandomValues(new Uint8Array(24)))}`);
   const c = await env.AVISOS.get("casa", "json") || { lecturas: [], pares: [] };
   try {
     const m = await medir(env);
     if (c.lecturas.at(-1)?.[0] != m[0]) c.lecturas.push(m);
-    c.lecturas = c.lecturas.filter(l => momento - l[0] < 6 * 36e5);
+    c.lecturas = c.lecturas.filter(l => momento - l[0] < 24 * 36e5);
     c.error = null;
   } catch (e) { c.error = e.message; }
   if (minuto % 30 == 8) try {
@@ -266,6 +268,18 @@ export function comparar(c, ahora = Date.now()) {
   return { recibe: !!ultima && ahora - ultima < 36e5, error: c.error || null, manana: resumen(pares.filter(p => h(p) >= 7 && h(p) < 13)), tarde: resumen(pares.filter(p => h(p) >= 13 && h(p) < 20)), noche: resumen(pares.filter(p => h(p) >= 20 || h(p) < 7)) };
 }
 
+async function igual(a, b) {
+  const h = async x => new Uint8Array(await crypto.subtle.digest("SHA-256", utf(x))), [x, y] = [await h(a), await h(b)];
+  return x.reduce((d, v, i) => d | v ^ y[i], 0) == 0;
+}
+async function mia(pedido, env, responder) {
+  const clave = (env.AVISOS && await env.AVISOS.get("casa:enlace") || "").split("=")[1] || "";
+  if (clave.length < 30) return responder({ error: "todavía no hay enlace" }, 503);
+  if (!await igual(pedido.headers.get("x-clave") || "", clave)) return responder({ error: "enlace vencido" }, 401);
+  const c = await env.AVISOS.get("casa", "json") || { lecturas: [] };
+  return responder({ error: c.error || null, lecturas: c.lecturas });
+}
+
 export default {
   async scheduled(evento, env) {
     // Una tarea no frena a la otra: si GitHub falla, los avisos salen igual.
@@ -285,6 +299,11 @@ export default {
       Object.assign(cabeceras, { "cache-control": "no-store", "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET, POST" });
       if (pedido.method == "OPTIONS") return new Response(null, { status: 204, headers: cabeceras });
       try { return await llueve(pedido, env, responder); } catch (e) { console.error(e); return responder({ error: "no se pudo completar" }, 502); }
+    }
+    if (ruta == "/casa") {
+      Object.assign(cabeceras, { "cache-control": "no-store", "access-control-allow-headers": "x-clave", "access-control-allow-methods": "GET" });
+      if (pedido.method == "OPTIONS") return new Response(null, { status: 204, headers: cabeceras });
+      try { return await mia(pedido, env, responder); } catch (e) { console.error(e); return responder({ error: "no se pudo completar" }, 502); }
     }
     if (pedido.method != "GET") return responder({ error: "solo GET" }, 405);
     if (ruta == "/comparacion") {

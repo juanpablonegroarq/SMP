@@ -454,11 +454,11 @@ $("s-copy").onclick = async () => {
 $("s-more").onclick = () => { menu(false); navigator.share({ title: "SMP", ...shared() }).catch(() => {}); };
 document.addEventListener("click", e => { if (!$("sbox").contains(e.target)) menu(false); });
 document.addEventListener("keydown", e => { if (e.key == "Escape" && !$("smenu").hidden) { menu(false); $("share").focus(); } });
-const refresh = () => { tick = Date.now(); if (cur == aqui) locate(true); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); if (tick - suyasTick > 29 * 60e3) loadTuyas(); loadSmn(); loadSat(); loadInmet(); Vecinos.refresh(); Rio.refresh(); Mareas.refresh(); Luna.refresh(); Camaras.refresh(); };
+const refresh = () => { tick = Date.now(); if (cur == aqui) locate(true); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); if (tick - suyasTick > 29 * 60e3) loadTuyas(); loadSmn(); loadSat(); loadInmet(); Vecinos.refresh(); Casa.refresh(); Rio.refresh(); Mareas.refresh(); Luna.refresh(); Camaras.refresh(); };
 const ro = new ResizeObserver(() => { draw(); drawRain(); }); ro.observe($("chart")); ro.observe($("lluvia-c"));
 new IntersectionObserver((e, o) => { if (e.some(x => x.isIntersecting)) { o.disconnect(); zonesSeen = true; loadZones(); } }, { rootMargin: "600px" }).observe($("zones"));
 const gps = navigator.geolocation && store.get("smp:gps"); if (gps) setHere(gps);
-showView(); go(true); if (cur == aqui) locate(true); drawZones(); loadTuyas(); loadSmn(); loadSat(); Vecinos.alCambiar(() => { if (data) render(); }); Vecinos.refresh(); Camaras.refresh(); Rio.refresh(); tick = Date.now();
+showView(); go(true); if (cur == aqui) locate(true); drawZones(); loadTuyas(); loadSmn(); loadSat(); Vecinos.alCambiar(() => { if (data) render(); }); Vecinos.refresh(); Casa.refresh(); Camaras.refresh(); Rio.refresh(); tick = Date.now();
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
 // Al cambiar la hora, el anillo se corre sin esperar la próxima actualización.
 let shownHour = new Date().getHours();
