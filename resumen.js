@@ -44,9 +44,9 @@
     return [...head(d, now), `🌡️ Mínima ${r(a.min)}°, máxima ${r(a.max)}°`, `☔ ${mm(a)[0].toUpperCase() + mm(a).slice(1)}`, riv, "", "*Próximos días*", ...next.map(b => `${long(b.d, { weekday: "long" })}: ${r(b.min)}° a ${r(b.max)}°, ${mm(b)}`), ...foot("modelo del SMN" + (riv ? " e INA" : ""))].filter((x, k, l) => x !== "" || l[k - 1] !== "").join("\n");
   }
   // El mismo pronóstico que muestra la app, con las mismas correcciones, para que los dos textos no se contradigan.
-  function armar(f, { otros, modelo, corr, smn, air, rio, now = new Date() } = {}) {
+  function armar(f, { otros, modelo, corr, smn, air, sat, rio, now = new Date() } = {}) {
     const d = Ajuste.temperatura(Ajuste.firme(f, otros, modelo, "centro"), corr, smn, Resumen.lugar, air);
-    return text(Ajuste.observado(d, Ajuste.estaciones(smn, air), Resumen.lugar, +now), { rio, now });
+    return text(Ajuste.satelital(Ajuste.observado(d, Ajuste.estaciones(smn, air), Resumen.lugar, +now), sat, "centro", +now), { rio, now });
   }
   root.Resumen = { armar, lugar: { lat: -34.6037, lon: -58.3816, zona: "CABA" }, url, urlModelos, text, textSmn };
 })(globalThis);

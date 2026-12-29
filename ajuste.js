@@ -138,6 +138,24 @@
     porDia(d);
     return d;
   }
+  // Las nubes que ve el satélite corrigen la probabilidad de las 3 horas siguientes a la imagen: baja si no hay nubes y sube si están encima o se acercan.
+  // Cada fila es [base, parte cubierta ahora, parte cubierta si las nubes siguen moviéndose igual], para 1, 2 y 3 horas.
+  // Medido con el GOES-19 y 31 aeropuertos (26/9 al 24/12/2026): con 3 a 10 % previsto llovió 0 a 3 % de las veces sin nubes y 7 a 11 % con nubes; con 10 a 20 %, hasta 25 %.
+  // El error (Brier) con menos de 20 % previsto baja 1,5 %. En la Patagonia no mejora y no se usa.
+  const NUBES = { 1: [-2.82, 1.59, 1.46], 2: [-2.49, 1.18, 1.54], 3: [-2.08, .95, 1.35] };
+  function satelital(d, sat, id, ahora = Date.now()) {
+    const v = sat?.llega?.lugares?.[id], H = d.hourly, R = region(d.latitude, d.longitude);
+    if (!v || !d.base?.p?.[2] || !R || R == PATAGONIA) return d;
+    const t0 = Date.parse(sat.llega.desde + ":00-03:00");
+    H.time.forEach((t, i) => {
+      const fin = Date.parse(t + ":00-03:00"), k = Math.ceil((fin - t0) / 36e5), c = NUBES[k];
+      if (fin <= ahora || !c || H.precipitation_probability[i] == null) return;
+      const q = Math.max(.005, Math.min(.995, H.precipitation_probability[i] / 100));
+      H.precipitation_probability[i] = Math.round(100 / (1 + Math.exp(-Math.log(q / (1 - q)) - c[0] - c[1] * v[0] - c[2] * v[k])));
+    });
+    porDia(d);
+    return d;
+  }
   // Temperaturas tal como llegan, para poder corregirlas de nuevo cuando hay una medición nueva.
   function guardar(d, O) {
     const c = d.current, D = d.daily, at = new Map((O?.time || []).map((t, k) => [t, k]));
@@ -305,5 +323,5 @@
   }
   // Todo lo que informa el estado del tiempo: estaciones del SMN y aeropuertos.
   const estaciones = (smn, air) => [...(smn?.estaciones ?? []), ...(air?.aeropuertos ?? []).map(a => ({ lat: a.lat, lon: a.lon, obs: a }))].filter(e => e.obs?.estado);
-  root.Ajuste = { MODELOS, lluviaHoy, estaciones, firme, observado, temperatura, actual, visto, ahora, seco, llueve, cielo };
+  root.Ajuste = { MODELOS, lluviaHoy, estaciones, firme, observado, satelital, temperatura, actual, visto, ahora, seco, llueve, cielo };
 })(globalThis);

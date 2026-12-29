@@ -65,6 +65,7 @@ function scene(c, k, seen, D, d0) {
 function render() {
   Ajuste.temperatura(data, corr, smn, cur, air);
   Ajuste.observado(data, stations(), cur);
+  Ajuste.satelital(data, sat, cur.sat ?? cur.id);
   Luna.nubes(data.hourly);
   const c = data.current, H = data.hourly, D = data.daily, seen = Ajuste.visto(sat, cur.sat ?? cur.id, c.is_day);
   // Al abrir sin conexión, las horas ya pasadas no se muestran.

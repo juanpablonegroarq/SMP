@@ -58,10 +58,11 @@ async function fresh(params) {
     } catch (e) { if (i == 3) throw e; await new Promise(r => setTimeout(r, 15000 * i)); }
   }
 }
-const modelo = (() => { try { return JSON.parse(fs.readFileSync(path.join(site, "datos/modelo.json"))); } catch { return null; } })();
+const leer = f => { try { return JSON.parse(fs.readFileSync(path.join(site, "datos", f))); } catch { return null; } };
+const modelo = leer("modelo.json"), sat = leer("satelite.json"), estaciones = Ajuste.estaciones(leer("smn.json"), leer("aeropuertos.json"));
 // Probabilidad de lluvia en lo que queda del día y a qué hora, la misma que dice la app. Cada valor corresponde a la hora anterior.
 function chance(d) {
-  const now = d.current.time.slice(0, 13), H = Ajuste.firme(structuredClone(d), d.otros, modelo, d.lugar).hourly;
+  const now = d.current.time.slice(0, 13), H = Ajuste.satelital(Ajuste.observado(Ajuste.firme(structuredClone(d), d.otros, modelo, d.lugar), estaciones, places.find(p => p.id == d.lugar)), sat, d.lugar).hourly;
   return Ajuste.lluviaHoy(H.time.map((t, k) => ({ t, h: +t.slice(11, 13), p: H.precipitation_probability[k + 1], p6: H.prob6?.[k + 1], p12: H.prob12?.[k + 1], c: H.weather_code[k + 1] })).filter(x => x.t.slice(0, 13) >= now && x.t.slice(0, 10) == now.slice(0, 10)));
 }
 async function draw() {

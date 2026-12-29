@@ -424,6 +424,54 @@ def anteriores(hora):
     return salida
 
 
+def llegada(antes, ahora, fila, col, minutos=60):
+    """Parte cubierta por nubes (0 a 1) en unos 50 km alrededor del punto: ahora y a 1, 2 y 3 horas si las nubes siguen moviéndose igual.
+
+    El movimiento sale de comparar dos imágenes separadas por unos 60 minutos, en unos 330 km alrededor."""
+    import numpy as np
+
+    n, r = 9, 16
+    alto = lambda x: np.where(x > 0, np.clip((1013 - x) / 800, 0, 1), 0)  # noqa: E731
+    a = alto(antes[fila - r:fila + r + 1, col - r:col + r + 1])
+    b = alto(ahora[fila - r - n:fila + r + n + 1, col - r - n:col + r + n + 1])
+    dy = dx = 0
+    if a.std() > 0.05:
+        v = np.lib.stride_tricks.sliding_window_view(b, a.shape)
+        yy, xx = np.mgrid[-n:n + 1, -n:n + 1]
+        # Entre dos movimientos parecidos se elige el más lento.
+        d = ((v - a) ** 2).mean((2, 3)) * (1 + 0.001 * (yy ** 2 + xx ** 2)) + 2e-5 * (yy ** 2 + xx ** 2)
+        dy, dx = (int(x) - n for x in np.unravel_index(d.argmin(), d.shape))
+    salida = []
+    for k in range(4):
+        i, j = fila - round(dy * k * 60 / minutos), col - round(dx * k * 60 / minutos)
+        salida.append(round(float((ahora[i - 2:i + 3, j - 2:j + 3] > 0).mean()), 2))
+    return salida
+
+
+def llegadas(ids):
+    """llegada() para cada localidad, con las dos imágenes de la presión en el tope de las nubes."""
+    import h5py
+    import numpy as np
+
+    inicio = lambda clave: dt.datetime.strptime(re.search(r"_s(\d{11})", clave)[1], "%Y%j%H%M")  # noqa: E731
+    t = dt.datetime.now(dt.timezone.utc)
+    claves = []
+    for atras in (2, 1, 0):
+        claves += re.findall(r"<Key>([^<]+)</Key>", bajar(f"{GOES}?list-type=2&prefix=ABI-L2-CTPF/{t - dt.timedelta(hours=atras):%Y/%j/%H}/").decode())
+    ultima = claves[-1]
+    previa = min(claves[:-1], key=lambda c: abs((inicio(ultima) - inicio(c)).total_seconds() / 60 - 60))
+    minutos = (inicio(ultima) - inicio(previa)).total_seconds() / 60
+    if not 40 <= minutos <= 80:
+        raise RuntimeError("falta la imagen de una hora antes")
+    campos = []
+    for clave in (previa, ultima):
+        with h5py.File(io.BytesIO(bajar(GOES + clave))) as f:
+            p = f["PRES"][:]
+            campos.append(np.where(p >= 65535, 0, p * float(f["PRES"].attrs["scale_factor"][0])))
+            puntos = {nombre: pixel(f, lat, lon) for nombre, lat, lon in ids}
+    return {"desde": inicio(ultima).replace(tzinfo=dt.timezone.utc).astimezone(AR).strftime("%Y-%m-%dT%H:%M"), "lugares": {k: llegada(*campos, *v, minutos) for k, v in puntos.items()}}
+
+
 def satelite():
     """Porcentaje de nubes sobre cada localidad en la última imagen del GOES-19 (cuadro de unos 10 km), y su tope."""
     with ultima_imagen("ABI-L2-ACMF") as f:
@@ -446,7 +494,12 @@ def satelite():
         print("Sin tipo de nubes:", e)
         tope = {}
     actual = {"hora": fin.astimezone(AR).strftime("%Y-%m-%dT%H:%M"), "nubes": nubes, "tope": tope}
-    return {**actual, "antes": anteriores(actual["hora"])}
+    try:
+        llega = llegadas([x for x in lugares() if x[0] in nubes])
+    except Exception as e:  # noqa: BLE001
+        print("Sin movimiento de nubes:", e)
+        llega = None
+    return {**actual, "llega": llega, "antes": anteriores(actual["hora"])}
 
 
 def rayos():
