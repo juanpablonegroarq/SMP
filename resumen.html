@@ -19,7 +19,7 @@ const $ = id => document.getElementById(id), json = async u => { const r = await
 const link = () => $("wa").href = "https://wa.me/?text=" + encodeURIComponent($("t").value);
 (async () => {
   const rio = await json("datos/rio.json").catch(() => null); let s;
-  try { const [f, otros, corr, smn, air, modelo] = await Promise.all([json(Resumen.url), ...[Resumen.urlModelos, "datos/correccion.json", "datos/smn.json", "datos/aeropuertos.json", "datos/modelo.json"].map(u => json(u).catch(() => null))]); s = Resumen.text(Ajuste.temperatura(Ajuste.firme(f, otros, modelo, "centro"), corr, smn, Resumen.lugar, air), { rio }); }
+  try { const [f, otros, corr, smn, air, modelo] = await Promise.all([json(Resumen.url), ...[Resumen.urlModelos, "datos/correccion.json", "datos/smn.json", "datos/aeropuertos.json", "datos/modelo.json"].map(u => json(u).catch(() => null))]); s = Resumen.armar(f, { otros, modelo, corr, smn, air, rio }); }
   catch (e) { console.error(e); try { s = Resumen.textSmn(await json("datos/smn.json"), { rio }); } catch (e2) { console.error(e2); $("t").value = "No se pudo obtener el pronóstico. Recargá la página en unos minutos."; return; } }
   $("t").value = s; $("t").readOnly = false; $("copy").disabled = false; $("wa").hidden = false; link();
 })();

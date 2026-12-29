@@ -281,5 +281,7 @@
     if (codigo > 3) return codigo;
     return v.nubes < 80 ? 2 : v.tipo?.fina === false ? 3 : Math.max(codigo, 2);
   }
-  root.Ajuste = { MODELOS, firme, observado, temperatura, actual, visto, ahora, seco, llueve, cielo };
+  // Todo lo que informa el estado del tiempo: estaciones del SMN y aeropuertos.
+  const estaciones = (smn, air) => [...(smn?.estaciones ?? []), ...(air?.aeropuertos ?? []).map(a => ({ lat: a.lat, lon: a.lon, obs: a }))].filter(e => e.obs?.estado);
+  root.Ajuste = { MODELOS, estaciones, firme, observado, temperatura, actual, visto, ahora, seco, llueve, cielo };
 })(globalThis);

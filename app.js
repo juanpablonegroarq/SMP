@@ -103,7 +103,7 @@ const dayName = (d, k) => k == 0 ? "Hoy" : k == 1 ? "Mañana" : new Date(d.t + "
 const km = e => Math.hypot(e.lat - cur.lat, (e.lon - cur.lon) * Math.cos(cur.lat * Math.PI / 180)) * 111;
 // Estación más cercana, hasta 100 km: más lejos no representa a la localidad.
 // Estado del cielo que midió el SMN hace menos de 75 minutos a menos de 15 km.
-const stations = () => [...(smn?.estaciones ?? []), ...(air?.aeropuertos ?? []).map(a => ({ lat: a.lat, lon: a.lon, obs: a }))].filter(e => e.obs?.estado);
+const stations = () => Ajuste.estaciones(smn, air);
 const measured = l => {
   const d = e => Math.hypot(e.lat - l.lat, (e.lon - l.lon) * Math.cos(l.lat * Math.PI / 180)) * 111;
   // Se suman los informes de los aeropuertos; si hay dos del mismo lugar, vale el más nuevo.
@@ -402,7 +402,7 @@ addEventListener("hashchange", () => go());
 addEventListener("popstate", () => go());
 // Menú para compartir: el texto lleva el tiempo de la localidad elegida y su enlace. La hora en el enlace evita que WhatsApp repita una portada vieja.
 // Desde "Mi ubicación" se comparte la localidad más cercana, nunca la posición.
-const shared = () => { const p = cur == aqui ? aqui.cerca : cur, name = p?.nombre || "SMP"; return { url: new URL(`${p ? p.id + "/" : ""}?h=${new Date().toLocaleString("sv-SE", { timeZone: TZ }).replace(/\D/g, "").slice(4, 10)}`, document.baseURI).href, text: data ? `${name}: ${n(data.current.temperature_2m)}°. ${$("say").textContent}` : `El tiempo en ${name}` }; };
+const shared = () => { const p = cur == aqui ? aqui.cerca : cur, name = p?.nombre || "SMP"; return { url: new URL(`${p ? p.id + "/" : ""}?h=${new Date().toLocaleString("sv-SE", { timeZone: TZ }).replace(/\D/g, "").slice(4, 10)}`, document.baseURI).href, text: data ? `${name}, ${data.current.time.slice(11, 16)} h: ${n(data.current.temperature_2m)}°. ${$("say").textContent}` : `El tiempo en ${name}` }; };
 function menu(open) {
   $("smenu").hidden = !open; $("share").setAttribute("aria-expanded", open);
   if (!open) return;
@@ -429,7 +429,8 @@ setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
 // Al cambiar la hora, el anillo se corre sin esperar la próxima actualización.
 let shownHour = new Date().getHours();
 setInterval(() => { const h = new Date().getHours(); if (document.hidden || !data) return; if (h != shownHour) { shownHour = h; render(); } else needle(); }, 15e3);
-document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - tick > 10 * 60e3) refresh(); });
+// Al volver a la app, los textos se rehacen enseguida con la hora actual: si no, hasta que llega el pronóstico nuevo se leen los de cuando se dejó abierta.
+document.addEventListener("visibilitychange", () => { if (document.hidden || Date.now() - tick <= 10 * 60e3) return; if (data) { shownHour = new Date().getHours(); render(); } refresh(); });
 addEventListener("online", refresh);
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(console.error);
 }

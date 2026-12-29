@@ -31,7 +31,7 @@
     const hi = p.reduce((a, b) => b[1] > a[1] ? b : a), lo = q.length && q.reduce((a, b) => b[1] < a[1] ? b : a);
     return hi[1] >= e.alerta ? `🌊 Creciente del río: ${m(hi[1])} m en ${e.nombre}, ${at(hi)}.` : lo && lo[1] <= e.bajas ? `🌊 Bajante del río: ${m(lo[1])} m en ${e.nombre}, ${at(lo)}.` : "";
   }
-  const head = d => ["*SMP: el tiempo en CABA*", "Datos para el Centro (Obelisco)", long(d, { weekday: "long", day: "numeric", month: "long" }), ""];
+  const head = (d, now) => ["*SMP: el tiempo en CABA*", "Datos para el Centro (Obelisco)", `${long(d, { weekday: "long", day: "numeric", month: "long" })}, ${now.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" })} h`, ""];
   const foot = src => ["", `Hora por hora y radar: ${LINK}`, `Datos: ${src}`];
 
   // Open-Meteo da la lluvia de la hora anterior; por eso cada hora toma el valor de la siguiente.
@@ -43,7 +43,7 @@
     const parts = [["Por la mañana", 6, 12], ["Por la tarde", 12, 18], ["Por la noche", 18, 24]].map(([n, a, b]) => { const s = hs.filter(x => x.h >= a && x.h < b); if (!s.length) return ""; const lo = r(min(s.map(x => x.t))), hi = r(max(s.map(x => x.t))); return `${n}: ${lo == hi ? lo : `${lo}° a ${hi}`}°, ${name(max(s.map(x => x.c)))}`; });
     const dir = ["norte", "noreste", "este", "sudeste", "sur", "sudoeste", "oeste", "noroeste"][r(D.wind_direction_10m_dominant[i] / 45) % 8], uv = r(D.uv_index_max[i]);
     const next = [1, 2, 3].map(k => i + k).filter(j => D.temperature_2m_max[j] != null).map(j => { const pt = D.precipitation_probability_max[j]; return `${long(D.time[j], { weekday: "long" })}: ${r(D.temperature_2m_min[j])}° a ${r(D.temperature_2m_max[j])}°, ${pt >= 50 ? "lluvia probable" : pt >= 20 && wet(D.weather_code[j]) ? "lluvia posible" : pt >= 20 ? "lluvia poco probable" : "sin lluvia prevista"}${pt >= 20 ? ` (${pt} %)` : ""}`; });
-    return [...head(d), `🌡️ Mínima ${r(D.temperature_2m_min[i])}°, máxima ${r(D.temperature_2m_max[i])}°`, ...parts.filter(Boolean), "", `☔ ${rain(hs)}`, `💨 Viento del ${dir}, ráfagas de hasta ${r(D.wind_gusts_10m_max[i])} km/h`,
+    return [...head(d, now), `🌡️ Mínima ${r(D.temperature_2m_min[i])}°, máxima ${r(D.temperature_2m_max[i])}°`, ...parts.filter(Boolean), "", `☔ ${rain(hs)}`, `💨 Viento del ${dir}, ráfagas de hasta ${r(D.wind_gusts_10m_max[i])} km/h`,
       `☀️ UV máximo ${uv} (${uv >= 11 ? "extremo" : uv >= 8 ? "muy alto" : uv >= 6 ? "alto" : uv >= 3 ? "moderado" : "bajo"})`, river(rio, now), "", "*Próximos días*", ...next, ...foot("Open-Meteo" + (river(rio, now) ? " e INA" : ""))].filter((x, k, a) => x !== "" || a[k - 1] !== "").join("\n");
   }
   // Versión corta con el modelo del SMN, por si Open-Meteo no responde.
@@ -51,7 +51,12 @@
     const d = today(now), e = smn.estaciones.find(x => x.nombre == "Buenos Aires"), a = e?.dias.find(x => x.d == d), next = [1, 2, 3].map(k => e?.dias.find(x => x.d == plus(d, k))).filter(Boolean);
     if (!a) throw Error("el SMN no tiene pronóstico para hoy");
     const mm = x => x.mm >= .5 ? `${x.mm.toLocaleString("es-AR")} mm de lluvia` : "sin lluvia prevista", riv = river(rio, now);
-    return [...head(d), `🌡️ Mínima ${r(a.min)}°, máxima ${r(a.max)}°`, `☔ ${mm(a)[0].toUpperCase() + mm(a).slice(1)}`, riv, "", "*Próximos días*", ...next.map(b => `${long(b.d, { weekday: "long" })}: ${r(b.min)}° a ${r(b.max)}°, ${mm(b)}`), ...foot("modelo del SMN" + (riv ? " e INA" : ""))].filter((x, k, l) => x !== "" || l[k - 1] !== "").join("\n");
+    return [...head(d, now), `🌡️ Mínima ${r(a.min)}°, máxima ${r(a.max)}°`, `☔ ${mm(a)[0].toUpperCase() + mm(a).slice(1)}`, riv, "", "*Próximos días*", ...next.map(b => `${long(b.d, { weekday: "long" })}: ${r(b.min)}° a ${r(b.max)}°, ${mm(b)}`), ...foot("modelo del SMN" + (riv ? " e INA" : ""))].filter((x, k, l) => x !== "" || l[k - 1] !== "").join("\n");
   }
-  root.Resumen = { lugar: { lat: -34.6037, lon: -58.3816, zona: "CABA" }, url, urlModelos, text, textSmn };
+  // El mismo pronóstico que muestra la app, con las mismas correcciones, para que los dos textos no se contradigan.
+  function armar(f, { otros, modelo, corr, smn, air, rio, now = new Date() } = {}) {
+    const d = Ajuste.temperatura(Ajuste.firme(f, otros, modelo, "centro"), corr, smn, Resumen.lugar, air);
+    return text(Ajuste.observado(d, Ajuste.estaciones(smn, air), Resumen.lugar, +now), { rio, now });
+  }
+  root.Resumen = { armar, lugar: { lat: -34.6037, lon: -58.3816, zona: "CABA" }, url, urlModelos, text, textSmn };
 })(globalThis);
