@@ -33,11 +33,12 @@ const deHoy = h => h.filter(x => x.t.slice(0, 10) == h[0].t.slice(0, 10)).map(x 
 function headline(h, raining) {
   if (!h.length) return "";
   const hoy = deHoy(h);
-  if (!raining) return Ajuste.lluviaHoy(hoy).text;
+  // Con menos de 20 % la portada no menciona la lluvia (pedido de Juan Pablo, 29/12/2026).
+  if (!raining) { const r = Ajuste.lluviaHoy(hoy); return r.p < 20 ? "" : r.text; }
   if (hoy.length < 2) return "";
   if (kind(hoy[1])) return "Sigue en las próximas horas.";
   const r = Ajuste.lluviaHoy(hoy.slice(1));
-  return r.text.startsWith("Sin") ? "Más tarde, sin lluvia prevista." : r.text.replace(/^./, c => "Más tarde, " + c.toLowerCase());
+  return r.text.startsWith("Sin") ? "Más tarde, sin lluvia prevista." : r.p < 20 ? "" : r.text.replace(/^./, c => "Más tarde, " + c.toLowerCase());
 }
 // Pasado el mediodía se suma algo de mañana, solo si cambia el tiempo: pasa a ser probable que llueva, deja de serlo o la máxima varía 6° o más.
 // Usa los mismos valores que el listado de días.

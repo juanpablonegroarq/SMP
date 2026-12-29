@@ -90,7 +90,7 @@ async function draw() {
     for (const [k, p] of places.entries()) {
       await page.evaluate(id => { location.hash = id; }, p.id);
       await page.waitForFunction(n => document.getElementById("place").textContent == n && document.querySelector("#anillo path") && document.getElementById("meta").textContent, p.titulo || p.nombre, { timeout: 20000 });
-      await page.evaluate(async t => { await document.fonts.ready; document.getElementById("say").textContent = t; }, (({ p, hora }) => `Lluvia hoy: ${p} %${hora == null ? "" : ` a las ${hora} h`}`)(chance(all[k])));
+      await page.evaluate(async t => { await document.fonts.ready; const say = document.getElementById("say"); say.textContent = t || say.textContent.split(/(?<=\.) /)[0]; }, (({ p, hora }) => p < 20 ? "" : `Lluvia hoy: ${p} % a las ${hora} h`)(chance(all[k])));
       await page.screenshot({ path: path.join(out, p.id + ".jpg"), type: "jpeg", quality: 84 });
     }
   } finally { await browser.close(); }
