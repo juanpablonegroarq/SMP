@@ -33,6 +33,9 @@ jobs:
           npm install --no-save --no-package-lock --silent playwright-core@1 || true
           timeout 240 node scripts/portadas.mjs _site || true
           node scripts/paginas.mjs _site
+      # Si el historial no se puede bajar, corta la publicación para no borrarlo; el sitio anterior sigue en línea.
+      - name: Guardar el pronóstico de mañana y compararlo con lo que midió el SMN
+        run: node scripts/aciertos.mjs _site
       - uses: actions/upload-pages-artifact@v5
       - id: deploy
         uses: actions/deploy-pages@v5
