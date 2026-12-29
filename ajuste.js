@@ -41,6 +41,7 @@
       if (H.weather_code[i] > 50) H.weather_code[i] = cielo(H.cloud_cover[i] ?? 50);
       if (H.precipitation) H.precipitation[i] = 0;
     });
+    milimetros(d, O, at);
     // El valor de cada hora corresponde a la hora anterior: el de las 17 cubre de 16 a 17.
     const c = d.current, i = c ? H.time.findIndex(t => t > c.time) : -1;
     if (c && seca.has(i) && debil(c.weather_code)) c.weather_code = cielo(H.cloud_cover[i] ?? 50);
@@ -51,6 +52,23 @@
       if (h.length && !h.some(k => H.weather_code[k] > 50)) d.daily.weather_code[j] = cielo(h.reduce((s, k) => s + (H.cloud_cover[k] ?? 50), 0) / h.length);
     });
     return d;
+  }
+  // Milímetros: el total de cada día pasa a ser el valor del medio (mediana) entre los seis modelos, sin cambiar a qué horas llueve. Como mucho se multiplica o divide por 3.
+  // Comparado con 11 pluviómetros del INA a menos de 30 km de 11 aeropuertos del norte y de la llanura pampeana (29/9 al 25/12/2026, 949 días):
+  // el error medio baja de 2,7 a 2,3 mm para el mismo día y de 3,5 a 2,7 mm para el siguiente. En Cuyo y la Patagonia no hubo mejora clara: ahí no se usa.
+  function milimetros(d, O, at) {
+    const H = d.hourly, zona = region(d.latitude, d.longitude);
+    if (!H.precipitation || zona != PAMPA && zona != NORTE) return;
+    const crudo = d.base?.mm ?? H.precipitation, suma = l => l.reduce((a, b) => a + b, 0);
+    for (const t of d.daily.time) {
+      // Cada valor corresponde a la hora anterior: el día va de la 1 a las 0 del siguiente.
+      const k = H.time.indexOf(t + "T00:00"), h = k < 0 ? [] : Array.from({ length: 24 }, (_, j) => k + 1 + j).filter(i => i < H.time.length && H.precipitation[i] != null);
+      const total = suma(h.map(i => H.precipitation[i])); if (h.length < 23 || !(total > 0)) continue;
+      const m = [crudo, ...MODELOS.map(m => H.time.map(x => O["precipitation_" + m]?.[at.get(x)]))].map(l => h.map(i => l[i])).filter(l => l.every(x => x != null)).map(suma).sort((a, b) => a - b), n = m.length;
+      if (n < 4) continue;
+      const x = Math.max(1 / 3, Math.min(3, (m[n >> 1] + m[n - 1 >> 1]) / 2 / total));
+      for (const i of h) if (H.precipitation[i] >= .1) H.precipitation[i] = Math.max(.1, Math.round(H.precipitation[i] * x * 10) / 10);
+    }
   }
   // Probabilidad de que llueva en 1, 6 o 12 horas, según cuántos de los seis modelos dan lluvia y cuántos milímetros promedian.
   // Cada fila es para un pronóstico hecho 0, 1, 3 o 5 días antes. Pesos ajustados con lo que informaron seis aeropuertos (Aeroparque, Ezeiza, El Palomar, San Fernando,
