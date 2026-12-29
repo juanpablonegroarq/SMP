@@ -2,6 +2,7 @@
 //   /     últimos informes de los aeropuertos (METAR, de la NOAA), en el formato de datos/aeropuertos.json.
 //   /smn  última medición de cada estación del SMN (datos abiertos), que se renueva cada hora.
 //   /push  alertas al celular: guarda a quién avisar y, cada minuto (Cron Trigger), manda lo nuevo de datos/avisos.json.
+//   /lluvia  respuestas a "¿Está lloviendo ahí?" de la última media hora.
 //   Además, tres veces por hora le pide a GitHub que actualice SMP. Necesita el secreto GITHUB_TOKEN: una clave de GitHub que solo pueda usar Actions en este repositorio.
 // Va en Cloudflare Workers. Para /push necesita un espacio KV vinculado con el nombre AVISOS y un Cron Trigger "* * * * *".
 // Guarda solo la dirección de envío que da cada navegador, la localidad elegida y si quiere el aviso de lluvia, hasta que la persona se da de baja. El mismo criterio está en leer_metar() y observaciones(), de scripts/recolectar.py.
@@ -125,6 +126,34 @@ async function push(pedido, env, ruta, responder) {
   return responder({ ok: true });
 }
 
+// --- "¿Está lloviendo ahí?": respuestas de la última media hora, sumadas por localidad ---
+// De quien contesta se guarda solo un código que cambia cada día y no permite saber quién es: sirve para contar una respuesta por conexión.
+async function llueve(pedido, env, responder) {
+  const clave = env.AVISOS && await env.AVISOS.get("clave", "json"), ahora = Date.now();
+  if (!clave) return responder({ error: "todavía no está activo" }, 503);
+  const dia = hora(ahora).slice(0, 10);
+  let l = (await env.AVISOS.get("llueve", "json") || []).filter(x => ahora - x.t < 30 * 6e4);
+  if (pedido.method == "POST") {
+    if (pedido.headers.get("origin") != SITIO) return responder({ error: "pedido no válido" }, 400);
+    const c = await pedido.json().catch(() => ({}));
+    if (!/^[a-z-]{2,40}$/.test(c.loc) || typeof c.si != "boolean") return responder({ error: "faltan datos" }, 400);
+    const k = await crypto.subtle.importKey("raw", utf(clave.privada.d), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const quien = b64(await crypto.subtle.sign("HMAC", k, utf([pedido.headers.get("cf-connecting-ip"), c.loc, dia].join("|")))).slice(0, 16);
+    const antes = l.find(x => x.q == quien);
+    // Repetir lo mismo enseguida no se guarda. Hay un tope diario para no gastar las escrituras gratuitas que necesitan las alertas.
+    if (!antes || antes.s != (c.si ? 1 : 0) || ahora - antes.t > 5 * 6e4) {
+      const n = +await env.AVISOS.get("llueve:" + dia) || 0;
+      if (n >= 300) return responder({ error: "demasiadas respuestas por hoy" }, 429);
+      l = [...l.filter(x => x.q != quien), { l: c.loc, s: c.si ? 1 : 0, q: quien, t: ahora }].slice(-1000);
+      await env.AVISOS.put("llueve", JSON.stringify(l), { expirationTtl: 1800 });
+      await env.AVISOS.put("llueve:" + dia, String(n + 1), { expirationTtl: 172800 });
+    }
+  } else if (pedido.method != "GET") return responder({ error: "solo GET o POST" }, 405);
+  const lluvia = {};
+  for (const x of l) { const d = lluvia[x.l] ||= { si: 0, no: 0, hora: "" }; d[x.s ? "si" : "no"]++; if (hora(x.t) > d.hora) d.hora = hora(x.t); }
+  return responder({ lluvia });
+}
+
 // Compara lo vigente con lo ya avisado. Avisa de nuevo solo si sube el nivel o si pasaron 12 horas sin esa alerta.
 export function novedades(avisos, estado, ahora = Date.now()) {
   const nuevas = []; let cambio = false;
@@ -198,6 +227,11 @@ export default {
       Object.assign(cabeceras, { "cache-control": "no-store", "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET, POST" });
       if (pedido.method == "OPTIONS") return new Response(null, { status: 204, headers: cabeceras });
       try { return await push(pedido, env, ruta, responder); } catch (e) { console.error(e); return responder({ error: "no se pudo completar" }, 502); }
+    }
+    if (ruta == "/lluvia") {
+      Object.assign(cabeceras, { "cache-control": "no-store", "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET, POST" });
+      if (pedido.method == "OPTIONS") return new Response(null, { status: 204, headers: cabeceras });
+      try { return await llueve(pedido, env, responder); } catch (e) { console.error(e); return responder({ error: "no se pudo completar" }, 502); }
     }
     if (pedido.method != "GET") return responder({ error: "solo GET" }, 405);
     try {
