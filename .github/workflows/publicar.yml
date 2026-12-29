@@ -26,8 +26,6 @@ jobs:
           cp -r *.html *.js *.png *.svg *.webmanifest datos _site/
           sed -i -E "s/src=\"([a-z]+)\.js\"/src=\"\1.js?v=${GITHUB_SHA::7}\"/g" _site/index.html _site/resumen.html
           grep -c "?v=" _site/index.html
-      - name: Redactar los avisos para los celulares
-        run: node scripts/avisos.mjs _site || true
       - name: Crear la portada y la página de cada localidad
         run: |
           npm install --no-save --no-package-lock --silent playwright-core@1 || true
@@ -36,6 +34,9 @@ jobs:
       # Si el historial no se puede bajar, corta la publicación para no borrarlo; el sitio anterior sigue en línea.
       - name: Guardar el pronóstico de mañana y compararlo con lo que midió el SMN
         run: node scripts/aciertos.mjs _site
+      # Después de las portadas, que dejan el pronóstico de todas las localidades.
+      - name: Redactar los avisos para los celulares
+        run: node scripts/avisos.mjs _site || true
       - uses: actions/upload-pages-artifact@v5
       - id: deploy
         uses: actions/deploy-pages@v5

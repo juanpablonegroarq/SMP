@@ -102,7 +102,7 @@ const dayName = (d, k) => k == 0 ? "Hoy" : k == 1 ? "Mañana" : new Date(d.t + "
 const km = e => Math.hypot(e.lat - cur.lat, (e.lon - cur.lon) * Math.cos(cur.lat * Math.PI / 180)) * 111;
 // Estación más cercana, hasta 100 km: más lejos no representa a la localidad.
 // Estado del cielo que midió el SMN hace menos de 75 minutos a menos de 15 km.
-const stations = () => Ajuste.estaciones(smn, air);
+const stations = () => { const m = Ajuste.estaciones(smn, air); return [...m, ...Vecinos.estaciones(m)]; };
 const measured = l => {
   const d = e => Math.hypot(e.lat - l.lat, (e.lon - l.lon) * Math.cos(l.lat * Math.PI / 180)) * 111;
   // Se suman los informes de los aeropuertos; si hay dos del mismo lugar, vale el más nuevo.
@@ -156,7 +156,7 @@ function rain(e) {
   const seen = e && km(e) <= 25 && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 1.5 * 36e5 && /lluvia|llovizna|tormenta|chaparr/i.test(e.obs.estado) && !/hora anterior/i.test(e.obs.estado);
   const cerca = ray?.edad < 45 && ray.n25 > 1;
   $("aviso").className = cerca || seen || falling ? "si" : "";
-  $("aviso").textContent = cerca ? `Rayos a ${n(Math.max(1, ray.km))} km de ${cur.nombre} a las ${ray.hora}. Si escuchás truenos, entrá a un lugar cerrado.` : falling && hours[0]?.visto ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el informe de ${airRain(cur).nombre} de las ${airRain(cur).hora.slice(11)}.` : seen ? `Llueve: el SMN lo midió en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}.` : falling ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el pronóstico.` : "";
+  $("aviso").textContent = cerca ? `Rayos a ${n(Math.max(1, ray.km))} km de ${cur.nombre} a las ${ray.hora}. Si escuchás truenos, entrá a un lugar cerrado.` : falling && hours[0]?.visto ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el informe de ${airRain(cur).nombre} de las ${airRain(cur).hora.slice(11)}.` : seen ? `Llueve: el SMN lo midió en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}.` : falling ? (stations().some(e => e.lat == cur.lat && e.lon == cur.lon && /la gente/.test(e.obs.estado)) ? `Llueve en ${cur.nombre}, según avisó la gente del lugar.` : `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el pronóstico.`) : "";
 }
 // Viento que empuja el agua: del este al sur la hace subir; del oeste al norte, bajar.
 function wind() {
@@ -319,7 +319,7 @@ function go(first) {
   $("oficial").href = br ? "https://portal.inmet.gov.br/" : "https://www.smn.gob.ar/alertas";
   $("oficial").textContent = br ? "Instituto Nacional de Meteorología de Brasil (INMET)" : "Servicio Meteorológico Nacional";
   $("links").innerHTML = [["Ventusky", `https://www.ventusky.com/?p=${cur.lat};${cur.lon};9&l=radar`], ["Windguru", "https://www.windguru.cz/"], ["AccuWeather", "https://www.accuweather.com/"], ...(br ? [] : [["Radar del SMN", "https://www.smn.gob.ar/radar"]])].map(l => `<a href="${l[1]}">${l[0]}</a>`).join("");
-  drawZones(now); load(); loadInmet(); Rio.go(cur); Mareas.go(cur); Rayos.go(cur); Alarmas.go(cur); Avisos.go(cur); Luna.go(cur); Sismos.go(cur); Camaras.go(cur); ventusky(); if (!first) scrollTo(0, 0);
+  drawZones(now); load(); loadInmet(); Rio.go(cur); Mareas.go(cur); Rayos.go(cur); Alarmas.go(cur); Avisos.go(cur); Vecinos.go(cur); Luna.go(cur); Sismos.go(cur); Camaras.go(cur); ventusky(); if (!first) scrollTo(0, 0);
 }
 // Ubicación del celular. Se redondea a 0,01 grados (cerca de 1 km) antes de usarla y se guarda solo en el equipo.
 function setHere({ lat, lon }) {
@@ -419,11 +419,11 @@ $("s-copy").onclick = async () => {
 $("s-more").onclick = () => { menu(false); navigator.share({ title: "SMP", ...shared() }).catch(() => {}); };
 document.addEventListener("click", e => { if (!$("sbox").contains(e.target)) menu(false); });
 document.addEventListener("keydown", e => { if (e.key == "Escape" && !$("smenu").hidden) { menu(false); $("share").focus(); } });
-const refresh = () => { tick = Date.now(); if (cur == aqui) locate(true); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); loadSmn(); loadSat(); loadInmet(); Rio.refresh(); Mareas.refresh(); Luna.refresh(); Camaras.refresh(); };
+const refresh = () => { tick = Date.now(); if (cur == aqui) locate(true); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); loadSmn(); loadSat(); loadInmet(); Vecinos.refresh(); Rio.refresh(); Mareas.refresh(); Luna.refresh(); Camaras.refresh(); };
 const ro = new ResizeObserver(() => { draw(); drawRain(); }); ro.observe($("chart")); ro.observe($("lluvia-c"));
 new IntersectionObserver((e, o) => { if (e.some(x => x.isIntersecting)) { o.disconnect(); zonesSeen = true; loadZones(); } }, { rootMargin: "600px" }).observe($("zones"));
 const gps = navigator.geolocation && store.get("smp:gps"); if (gps) setHere(gps);
-showView(); go(true); if (cur == aqui) locate(true); drawZones(); loadSmn(); loadSat(); Camaras.refresh(); Rio.refresh(); tick = Date.now();
+showView(); go(true); if (cur == aqui) locate(true); drawZones(); loadSmn(); loadSat(); Vecinos.alCambiar(() => { if (data) render(); }); Vecinos.refresh(); Camaras.refresh(); Rio.refresh(); tick = Date.now();
 setInterval(() => { if (!document.hidden) refresh(); }, 10 * 60e3);
 // Al cambiar la hora, el anillo se corre sin esperar la próxima actualización.
 let shownHour = new Date().getHours();
