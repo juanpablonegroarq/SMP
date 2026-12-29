@@ -1,9 +1,11 @@
-// Servicio para SMP, con tres partes:
+// Servicio para SMP, con estas partes:
 //   /     últimos informes de los aeropuertos (METAR, de la NOAA), en el formato de datos/aeropuertos.json.
 //   /smn  última medición de cada estación del SMN (datos abiertos), que se renueva cada hora.
 //   /push  alertas al celular: guarda a quién avisar y, cada minuto (Cron Trigger), manda lo nuevo de datos/avisos.json.
 //   /lluvia  respuestas a "¿Está lloviendo ahí?" de la última media hora.
 //   Además, tres veces por hora le pide a GitHub que actualice SMP. Necesita el secreto GITHUB_TOKEN: una clave de GitHub que solo pueda usar Actions en este repositorio.
+//   /comparacion  diferencia promedio entre una estación particular y el observatorio del SMN. Es privada: nunca muestra sus mediciones ni dónde está.
+//   Necesita los secretos ECOWITT_APP_KEY, ECOWITT_API_KEY y ECOWITT_MAC. Sin ellos no hace nada.
 // Va en Cloudflare Workers. Para /push necesita un espacio KV vinculado con el nombre AVISOS y un Cron Trigger "* * * * *".
 // Guarda solo la dirección de envío que da cada navegador, la localidad elegida y si quiere el aviso de lluvia, hasta que la persona se da de baja. El mismo criterio está en leer_metar() y observaciones(), de scripts/recolectar.py.
 const SITIO = "https://juanpablonegroarq.github.io";
@@ -213,10 +215,61 @@ export async function actualizar(env, momento = Date.now()) {
   return "pedido";
 }
 
+// --- Estación particular (nube de Ecowitt), privada ---
+// Cada 10 minutos guarda la última medición en KV, y cada media hora la compara con la del SMN de la misma hora.
+const REFERENCIA = "Buenos Aires"; // Como nombra el SMN al observatorio de Villa Ortúzar.
+export async function medir(env) {
+  const q = new URLSearchParams({ application_key: env.ECOWITT_APP_KEY, api_key: env.ECOWITT_API_KEY, mac: env.ECOWITT_MAC.trim(), call_back: "outdoor,wind", temp_unitid: 1, wind_speed_unitid: 7 });
+  const r = await fetch("https://api.ecowitt.net/api/v3/device/real_time?" + q).catch(() => { throw Error("no se pudo conectar"); });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.code !== 0) throw Error(`Ecowitt respondió ${j.code ?? r.status}`); // Sin la dirección: lleva las claves.
+  const v = x => { const n = parseFloat(x?.value); return Number.isFinite(n) ? n : null; }, o = j.data?.outdoor;
+  if (v(o?.temperature) == null) throw Error("la estación no mandó temperatura");
+  return [Number(o.temperature.time) * 1000, v(o.temperature), v(o.humidity), v(j.data.wind?.wind_speed)];
+}
+// Empareja la medición del SMN con la de la estación más cercana en hora, a 10 minutos como mucho.
+export function emparejar(c, obs) {
+  if (!obs || obs.temp == null || c.pares.some(p => p[0] == obs.hora)) return false;
+  const t = Date.parse(obs.hora + ":00-03:00"), m = c.lecturas.filter(l => Math.abs(l[0] - t) <= 6e5).sort((a, b) => Math.abs(a[0] - t) - Math.abs(b[0] - t))[0];
+  if (!m) return false;
+  const dif = (a, b) => a == null || b == null ? null : Math.round((a - b) * 10) / 10;
+  c.pares.push([obs.hora, dif(m[1], obs.temp), dif(m[2], obs.humedad)]);
+  c.pares = c.pares.slice(-24 * 45);
+  return true;
+}
+export async function casa(env, momento = Date.now()) {
+  const minuto = new Date(momento).getUTCMinutes();
+  if (!env.ECOWITT_APP_KEY || !env.ECOWITT_API_KEY || !env.ECOWITT_MAC || minuto % 10 != 8) return "nada";
+  const c = await env.AVISOS.get("casa", "json") || { lecturas: [], pares: [] };
+  try {
+    const m = await medir(env);
+    if (c.lecturas.at(-1)?.[0] != m[0]) c.lecturas.push(m);
+    c.lecturas = c.lecturas.filter(l => momento - l[0] < 6 * 36e5);
+    c.error = null;
+  } catch (e) { c.error = e.message; }
+  if (minuto % 30 == 8) try {
+    const r = await fetch(SMN, { headers: { "user-agent": "weather-app" }, cf: { cacheTtl: 180, cacheEverything: true } });
+    if (r.ok) emparejar(c, observaciones(await abrir(await r.arrayBuffer()))[REFERENCIA]);
+  } catch (e) { console.error(e); }
+  await env.AVISOS.put("casa", JSON.stringify(c));
+  return "medido";
+}
+// Solo promedios de días completos y con 20 horas comparadas o más: así no se puede deducir ninguna medición.
+export function comparar(c, ahora = Date.now()) {
+  const hoy = hora(ahora).slice(0, 10), pares = c.pares.filter(p => p[0].slice(0, 10) < hoy), ultima = c.lecturas.at(-1)?.[0];
+  const resumen = l => {
+    if (l.length < 20) return { horas: l.length };
+    const de = i => { const v = l.map(p => p[i]).filter(x => x != null); if (v.length < 20) return null; const m = v.reduce((a, b) => a + b, 0) / v.length; return { diferencia: +m.toFixed(1), varia: +Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length).toFixed(1) }; };
+    return { horas: l.length, temp: de(1), humedad: de(2) };
+  };
+  const h = p => Number(p[0].slice(11, 13));
+  return { recibe: !!ultima && ahora - ultima < 36e5, error: c.error || null, manana: resumen(pares.filter(p => h(p) >= 7 && h(p) < 13)), tarde: resumen(pares.filter(p => h(p) >= 13 && h(p) < 20)), noche: resumen(pares.filter(p => h(p) >= 20 || h(p) < 7)) };
+}
+
 export default {
   async scheduled(evento, env) {
     // Una tarea no frena a la otra: si GitHub falla, los avisos salen igual.
-    const r = await Promise.allSettled([revisar(env), actualizar(env, evento.scheduledTime)]);
+    const r = await Promise.allSettled([revisar(env), actualizar(env, evento.scheduledTime), casa(env, evento.scheduledTime)]);
     for (const x of r) if (x.status == "rejected") console.error(x.reason);
   },
   async fetch(pedido, env = {}) {
@@ -234,6 +287,11 @@ export default {
       try { return await llueve(pedido, env, responder); } catch (e) { console.error(e); return responder({ error: "no se pudo completar" }, 502); }
     }
     if (pedido.method != "GET") return responder({ error: "solo GET" }, 405);
+    if (ruta == "/comparacion") {
+      if (!env.ECOWITT_APP_KEY || !env.ECOWITT_API_KEY || !env.ECOWITT_MAC) return responder({ error: "faltan las claves" }, 503);
+      const c = await env.AVISOS.get("casa", "json");
+      return responder(c ? comparar(c) : { recibe: false, error: "todavía no midió" });
+    }
     try {
       if (ruta == "/smn") {
         const r = await fetch(SMN, { headers: { "user-agent": "weather-app" }, cf: { cacheTtl: 180, cacheEverything: true } });
