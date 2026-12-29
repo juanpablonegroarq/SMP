@@ -4,7 +4,7 @@
 //   /push  alertas al celular: guarda a quién avisar y, cada minuto (Cron Trigger), manda lo nuevo de datos/avisos.json.
 //   Además, tres veces por hora le pide a GitHub que actualice SMP. Necesita el secreto GITHUB_TOKEN: una clave de GitHub que solo pueda usar Actions en este repositorio.
 // Va en Cloudflare Workers. Para /push necesita un espacio KV vinculado con el nombre AVISOS y un Cron Trigger "* * * * *".
-// Guarda solo la dirección de envío que da cada navegador y la localidad elegida, hasta que la persona se da de baja. El mismo criterio está en leer_metar() y observaciones(), de scripts/recolectar.py.
+// Guarda solo la dirección de envío que da cada navegador, la localidad elegida y si quiere el aviso de lluvia, hasta que la persona se da de baja. El mismo criterio está en leer_metar() y observaciones(), de scripts/recolectar.py.
 const SITIO = "https://juanpablonegroarq.github.io";
 const FUENTE = "https://aviationweather.gov/api/data/metar?format=json&hours=2&ids=";
 const AEROPUERTOS = {
@@ -101,7 +101,7 @@ const mensaje = a => ({ titulo: a.titulo, texto: a.texto, loc: a.loc, tag: a.loc
 async function push(pedido, env, ruta, responder) {
   const clave = env.AVISOS && await env.AVISOS.get("clave", "json");
   if (!clave) return responder({ error: "las alertas todavía no están activas" }, 503);
-  if (ruta == "/push/clave" && pedido.method == "GET") return responder({ clave: clave.publica });
+  if (ruta == "/push/clave" && pedido.method == "GET") return responder({ clave: clave.publica, lluvia: true });
   if (pedido.method != "POST" || pedido.headers.get("origin") != SITIO) return responder({ error: "pedido no válido" }, 400);
   const c = await pedido.json().catch(() => ({})), e = String(c.endpoint || "");
   let url; try { url = new URL(e); } catch { return responder({ error: "dirección no válida" }, 400); }
@@ -109,10 +109,14 @@ async function push(pedido, env, ruta, responder) {
   const id = await nombre(e);
   if (ruta == "/push/baja") { await env.AVISOS.delete(id); return responder({ ok: true }); }
   if (ruta != "/push/alta" || !/^[a-z-]{2,40}$/.test(c.loc) || !/^[\w-]{87}$/.test(c.p256dh) || !/^[\w-]{22}$/.test(c.auth)) return responder({ error: "faltan datos" }, 400);
-  const s = { e, p: c.p256dh, a: c.auth, l: c.loc };
+  const s = { e, p: c.p256dh, a: c.auth, l: c.loc, ...(c.lluvia === true ? { r: 1 } : {}) };
   if (utf(JSON.stringify(s)).length > 1000) return responder({ error: "dirección demasiado larga" }, 400);
   const antes = await env.AVISOS.getWithMetadata(id);
-  if (antes.metadata?.l == c.loc) return responder({ ok: true });
+  if (antes.metadata?.l == c.loc) {
+    // Solo cambió si quiere o no el aviso de lluvia: se guarda sin mandar nada.
+    if (!antes.metadata.r != !s.r) await env.AVISOS.put(id, "", { metadata: s });
+    return responder({ ok: true });
+  }
   // Primer aviso: confirma que funciona y cuenta lo que ya está vigente. Si no se puede entregar, no se guarda.
   const hay = await leerAvisos().then(d => d.avisos.filter(a => a.loc == c.loc)).catch(() => []);
   const estado = await mandar(s, { titulo: "Alertas activadas", texto: (hay.length ? `Vigentes para ${String(c.nombre || "").slice(0, 60) || "tu localidad"}: ${hay.map(a => a.titulo).join("; ")}.` : `Te vamos a avisar cuando haya alertas para ${String(c.nombre || "").slice(0, 60) || "tu localidad"}.`), loc: c.loc, tag: "alta" }, clave, {});
@@ -144,12 +148,12 @@ export async function revisar(env) {
   const datos = await leerAvisos().catch(e => (console.error(e), null));
   // Si los datos son de hace más de 3 horas, no se avisa nada nuevo.
   if (datos && Date.now() - Date.parse(datos.actualizado) < 3 * 36e5) {
-    const { nuevas, cambio } = novedades(datos.avisos, estado);
+    const { nuevas, cambio } = novedades([...datos.avisos, ...(datos.lluvias ?? []).map(a => ({ ...a, solo: true }))], estado);
     if (nuevas.length) {
       let cursor;
       do {
         const l = await kv.list({ prefix: "s:", cursor });
-        for (const k of l.keys) for (const a of nuevas) if (k.metadata?.l == a.loc) cola.push({ k: k.name, s: k.metadata, m: mensaje(a), t: Date.now(), n: 0 });
+        for (const k of l.keys) for (const a of nuevas) if (k.metadata?.l == a.loc && (!a.solo || k.metadata.r)) cola.push({ k: k.name, s: k.metadata, m: mensaje(a), t: Date.now(), n: 0 });
         cursor = l.list_complete ? null : l.cursor;
       } while (cursor);
     }
