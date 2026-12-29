@@ -2,6 +2,7 @@
 //   /     últimos informes de los aeropuertos (METAR, de la NOAA), en el formato de datos/aeropuertos.json.
 //   /smn  última medición de cada estación del SMN (datos abiertos), que se renueva cada hora.
 //   /push  alertas al celular: guarda a quién avisar y, cada minuto (Cron Trigger), manda lo nuevo de datos/avisos.json.
+//   Además, tres veces por hora le pide a GitHub que actualice SMP. Necesita el secreto GITHUB_TOKEN: una clave de GitHub que solo pueda usar Actions en este repositorio.
 // Va en Cloudflare Workers. Para /push necesita un espacio KV vinculado con el nombre AVISOS y un Cron Trigger "* * * * *".
 // Guarda solo la dirección de envío que da cada navegador y la localidad elegida, hasta que la persona se da de baja. El mismo criterio está en leer_metar() y observaciones(), de scripts/recolectar.py.
 const SITIO = "https://juanpablonegroarq.github.io";
@@ -167,8 +168,24 @@ export async function revisar(env) {
   await kv.put("cola", JSON.stringify(cola));
 }
 
+// Pide a GitHub que actualice y publique SMP en los minutos 3, 23 y 43: las imágenes del GOES-19 aparecen unos 12 minutos después de tomadas, en los minutos 2, 12, 22, etc.
+// GitHub saltea buena parte de sus propios horarios. Sin la clave no hace nada y SMP se sigue actualizando más o menos cada hora.
+export async function actualizar(env, momento = Date.now()) {
+  if (!env.GITHUB_TOKEN || new Date(momento).getUTCMinutes() % 20 != 3) return "nada";
+  const r = await fetch("https://api.github.com/repos/juanpablonegroarq/SMP/actions/workflows/publicar.yml/dispatches", {
+    method: "POST", body: JSON.stringify({ ref: "main" }),
+    headers: { authorization: "Bearer " + env.GITHUB_TOKEN, accept: "application/vnd.github+json", "content-type": "application/json", "user-agent": "weather-app", "x-github-api-version": "2022-11-28" },
+  });
+  if (!r.ok) throw Error("GitHub respondió " + r.status);
+  return "pedido";
+}
+
 export default {
-  async scheduled(evento, env) { await revisar(env); },
+  async scheduled(evento, env) {
+    // Una tarea no frena a la otra: si GitHub falla, los avisos salen igual.
+    const r = await Promise.allSettled([revisar(env), actualizar(env, evento.scheduledTime)]);
+    for (const x of r) if (x.status == "rejected") console.error(x.reason);
+  },
   async fetch(pedido, env = {}) {
     const cabeceras = { "access-control-allow-origin": SITIO, "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=60" };
     const responder = (cuerpo, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: cabeceras });
