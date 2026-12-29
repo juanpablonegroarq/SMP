@@ -108,6 +108,7 @@
     // prob6 y prob12: probabilidad de que llueva en algún momento de las 6 o 12 horas que empiezan ahí.
     H.prob6 = H.time.map((_, i) => calcular(i, 6)); H.prob12 = H.time.map((_, i) => calcular(i, 12));
     H.precipitation_probability = H.precipitation_probability.map((p, i) => uno[i] ?? p);
+    d.calibrada = uno.some(x => x != null); porDia(d);
   }
   // Lo que informan el SMN y los aeropuertos corrige la probabilidad de las horas siguientes: sube si está lloviendo y baja un poco si no.
   // Cada par es [si no llueve, cuánto se suma si llueve], para 1, 2, 3, 4 y 6 horas después; con una estación a más de 5 km solo valen las dos primeras.
@@ -118,6 +119,7 @@
     const H = d.hourly, B = d.base?.p;
     if (!B?.[2]) return d;
     [H.precipitation_probability, H.prob6, H.prob12] = B.map(l => [...l]);
+    porDia(d);
     const l = estaciones.filter(e => e.obs?.estado && ahora - hora(e.obs) < 75 * 6e4 && ahora - hora(e.obs) > -6e5).map(e => ({ k: km(p, e), t: hora(e.obs), si: llueve(e.obs.estado) })).filter(e => e.k <= 32).sort((a, b) => a.k - b.k || b.t - a.t);
     // Si la más cercana no informa lluvia pero otra a menos de 25 km sí, los datos no alcanzan para corregir.
     const e = l[0];
@@ -133,6 +135,7 @@
       if (B[0][i] != null) H.precipitation_probability[i] = suma(B[0][i], x);
       for (const [n, l] of [[6, H.prob6], [12, H.prob12]]) if (l[i] != null) l[i] = suma(l[i], (tramo[n][0] + (e.si ? tramo[n][1] : 0)) * parte);
     });
+    porDia(d);
     return d;
   }
   // Temperaturas tal como llegan, para poder corregirlas de nuevo cuando hay una medición nueva.
@@ -281,23 +284,24 @@
     if (codigo > 3) return codigo;
     return v.nubes < 80 ? 2 : v.tipo?.fina === false ? 3 : Math.max(codigo, 2);
   }
-  // Lluvia en lo que queda del día: la misma frase y el mismo número en la app, las portadas y el resumen. No habla de mañana (pedido de Juan Pablo, 29/12/2026).
-  // Cada hora de la lista: h (hora), c (código del tiempo), p, p6 y p12 (probabilidad en esa hora y en las 6 o 12 que empiezan ahí).
+  // Lluvia en lo que queda del día, sin hablar de mañana (pedidos de Juan Pablo, 29/12/2026): la misma frase en la app, las portadas y el resumen.
+  // El porcentaje es el de la hora más alta, el mismo que se lee en el gráfico: la probabilidad de todo el día junto es mayor, pero no figura en ningún lado y confundía.
+  // Cada hora de la lista: h (hora), c (código del tiempo) y p, p6 y p12 (probabilidad en esa hora y en las 6 o 12 que empiezan ahí).
   function lluviaHoy(list) {
-    const wet = c => c > 50, max = a => Math.max(...a), hay = x => x != null;
-    // La probabilidad es la de que llueva en algún momento de 12 (o 6) horas sin pasar de la medianoche. Con menos de 6 horas por delante, la de la hora más alta.
-    const part = (list.length < 12 ? list.slice(0, Math.max(0, list.length - 5)).map(h => h.p6) : list.slice(0, list.length - 11).map(h => h.p12)).filter(hay), own = part.length > 0;
-    const p = Math.round(max([0, ...own ? part : list.map(h => h.p).filter(hay)])), word = p >= 50 ? "probable" : p >= 20 ? "posible" : "poco probable";
-    if (p < 10) return { p, text: "Sin lluvia prevista para el resto del día." };
-    if (p < 20) return { p, text: `Lluvia poco probable hoy (${p} %).` };
-    const w = list.filter(h => wet(h.c) && h.p >= 10 || h.p >= 30);
-    if (!w.length) {
-      // Ninguna hora se destaca lo suficiente: se dice desde cuándo es más probable, la primera hora que llega al 60 % de la más alta.
-      const alta = max(list.map(h => h.p ?? 0)), i = list.findIndex(h => (h.p ?? 0) >= alta * .6);
-      return i > 0 ? { p, desde: list[i].h, text: `Lluvia ${word} a partir de las ${list[i].h} h (${p} %).` } : { p, text: `Lluvia ${word} en las próximas horas (${p} %).` };
-    }
-    const nieve = w.some(h => [71, 73, 75, 77, 85, 86].includes(h.c)), kind = w.some(h => h.c >= 95) ? "Tormenta" : nieve ? "Nieve" : w.some(h => h.c >= 60) || !w.some(h => wet(h.c)) ? "Lluvia" : "Llovizna";
-    return { p, desde: w[0].h, text: `${kind} ${word} entre las ${w[0].h} y las ${w.at(-1).h + 1} h (${p} %).` };
+    const wet = c => c > 50, l = list.map(h => ({ ...h, p: Math.round(h.p ?? 0) })), p = Math.max(0, ...l.map(h => h.p)), hora = l.find(h => h.p == p)?.h;
+    // Si ninguna hora llega al 10 % pero todas juntas suman un 20 % o más, no se afirma que no va a llover: se dice sin número.
+    const junto = Math.max(0, ...(list.length < 12 ? list.slice(0, Math.max(0, list.length - 5)).map(h => h.p6 ?? 0) : list.slice(0, list.length - 11).map(h => h.p12 ?? 0)));
+    if (p < 10) return { p, text: junto >= 20 ? "Lluvia poco probable hoy." : "Sin lluvia prevista para el resto del día." };
+    if (p < 20) return { p, hora, text: `Lluvia poco probable hoy: ${p} % a las ${hora} h.` };
+    const w = l.filter(h => wet(h.c) && h.p >= 10 || h.p >= 30 || h.p == p);
+    const kind = w.some(h => h.c >= 95) ? "Tormenta" : w.some(h => [71, 73, 75, 77, 85, 86].includes(h.c)) ? "Nieve" : w.some(h => h.c >= 60) || !w.some(h => wet(h.c)) ? "Lluvia" : "Llovizna";
+    return { p, hora, text: `${kind} ${p >= 50 ? "probable" : "posible"} entre las ${w[0].h} y las ${w.at(-1).h + 1} h (${w.length > 1 ? "hasta " : ""}${p} %).` };
+  }
+  // La probabilidad de cada día es la de su hora más alta, para que el listado de días coincida con el gráfico. Cada valor corresponde a la hora anterior.
+  function porDia(d) {
+    if (!d.calibrada || !d.daily?.precipitation_probability_max) return;
+    const P = d.hourly.precipitation_probability;
+    d.daily.time.forEach((t, j) => { const k = d.hourly.time.findIndex(x => x.startsWith(t)), v = P.slice(k + 1, k + 25).filter(x => x != null); if (k >= 0 && v.length) d.daily.precipitation_probability_max[j] = Math.max(...v); });
   }
   // Todo lo que informa el estado del tiempo: estaciones del SMN y aeropuertos.
   const estaciones = (smn, air) => [...(smn?.estaciones ?? []), ...(air?.aeropuertos ?? []).map(a => ({ lat: a.lat, lon: a.lon, obs: a }))].filter(e => e.obs?.estado);

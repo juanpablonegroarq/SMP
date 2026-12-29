@@ -37,7 +37,7 @@ function headline(h, raining) {
   if (hoy.length < 2) return "";
   if (kind(hoy[1])) return "Sigue en las próximas horas.";
   const r = Ajuste.lluviaHoy(hoy.slice(1));
-  return r.p < 10 ? "Más tarde, sin lluvia prevista." : r.text.replace(/^./, c => "Más tarde, " + c.toLowerCase());
+  return r.text.startsWith("Sin") ? "Más tarde, sin lluvia prevista." : r.text.replace(/^./, c => "Más tarde, " + c.toLowerCase());
 }
 // Pasado el mediodía se suma algo de mañana, solo si cambia el tiempo: pasa a ser probable que llueva, deja de serlo o la máxima varía 6° o más.
 // Usa los mismos valores que el listado de días.

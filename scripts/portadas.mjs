@@ -59,7 +59,7 @@ async function fresh(params) {
   }
 }
 const modelo = (() => { try { return JSON.parse(fs.readFileSync(path.join(site, "datos/modelo.json"))); } catch { return null; } })();
-// Probabilidad de lluvia en lo que queda del día y desde qué hora, la misma que dice la app. Cada valor corresponde a la hora anterior.
+// Probabilidad de lluvia en lo que queda del día y a qué hora, la misma que dice la app. Cada valor corresponde a la hora anterior.
 function chance(d) {
   const now = d.current.time.slice(0, 13), H = Ajuste.firme(structuredClone(d), d.otros, modelo, d.lugar).hourly;
   return Ajuste.lluviaHoy(H.time.map((t, k) => ({ t, h: +t.slice(11, 13), p: H.precipitation_probability[k + 1], p6: H.prob6?.[k + 1], p12: H.prob12?.[k + 1], c: H.weather_code[k + 1] })).filter(x => x.t.slice(0, 13) >= now && x.t.slice(0, 10) == now.slice(0, 10)));
@@ -90,7 +90,7 @@ async function draw() {
     for (const [k, p] of places.entries()) {
       await page.evaluate(id => { location.hash = id; }, p.id);
       await page.waitForFunction(n => document.getElementById("place").textContent == n && document.querySelector("#anillo path") && document.getElementById("meta").textContent, p.titulo || p.nombre, { timeout: 20000 });
-      await page.evaluate(async t => { await document.fonts.ready; document.getElementById("say").textContent = t; }, (({ p, desde }) => `Lluvia ${desde == null ? "hoy" : `desde las ${desde} h`}: ${p} %`)(chance(all[k])));
+      await page.evaluate(async t => { await document.fonts.ready; document.getElementById("say").textContent = t; }, (({ p, hora }) => `Lluvia hoy: ${p} %${hora == null ? "" : ` a las ${hora} h`}`)(chance(all[k])));
       await page.screenshot({ path: path.join(out, p.id + ".jpg"), type: "jpeg", quality: 84 });
     }
   } finally { await browser.close(); }
