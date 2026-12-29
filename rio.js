@@ -33,7 +33,10 @@ const Rio = (() => {
     a.type = "button"; a.onclick = () => $("rio").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
     v.textContent = `${num(o[1])} m`; n.textContent = `${c ? "Río " + c : "Río de la Plata"} en ${e.nombre}${at}${trend}`;
     a.append(v, n);
+    // Máxima prevista en los próximos 3 días o, donde el INA solo pronostica por semana, en las próximas dos.
+    const next = (e.prono || []).filter(p => p[0] >= t), pronto = next.filter(p => ms(p[0]) <= ms(t) + 72 * 36e5), l3 = pronto.length || marea ? pronto : next, top = l3.length && l3.reduce((a, b) => b[1] > a[1] ? b : a);
     if (over) { const s = document.createElement("strong"); s.textContent = over; a.append(s); }
+    if (top) { const s = document.createElement("em"); s.textContent = `Máxima prevista: ${num(top[1])} m, ${marea ? when(top[0]).replace(/,? (\d\d:)/, top[0].slice(11, 13) == "01" ? " a la $1" : " a las $1") : short(top[0])}.${top[1] >= e.evacuacion && !(o[1] >= e.evacuacion) ? " Superaría el nivel de evacuación." : top[1] >= e.alerta && !(o[1] >= e.alerta) ? " Superaría el nivel de alerta." : ""}`; a.append(s); }
     el.append(a);
   }
   function render() {
