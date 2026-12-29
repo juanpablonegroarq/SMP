@@ -19,7 +19,7 @@ const Casa = (() => {
     if (!m) { if (datos) $("casa-n").textContent = datos.error ? `Sin mediciones: ${datos.error}.` : "Todavía no hay mediciones."; return; }
     const t = l.map(x => x[1]), viejo = Date.now() - m[0] > 45 * 6e4, hora = new Date(m[0]).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hour12: false, ...(viejo ? { day: "numeric", month: "numeric" } : {}) });
     $("casa-t").textContent = num(m[1], 1) + "°";
-    $("casa-l").innerHTML = [["Humedad", m[2] != null && num(m[2]) + " %"], ["Viento", m[3] != null && num(m[3]) + " km/h" + (m[4] > m[3] + .5 ? `, ráfaga ${num(m[4])}` : "")], ["Presión", m[5] != null && Math.round(m[5]) + " hPa"], ["Lluvia de hoy", m[6] != null && num(m[6], 1) + " mm"], [l[0][0] < Date.now() - 23 * 36e5 ? "Últimas 24 h" : "Desde que mide", `${num(Math.min(...t), 1)}° a ${num(Math.max(...t), 1)}°`]].filter(x => x[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+    $("casa-l").innerHTML = [["Humedad", m[2] != null && num(m[2]) + " %"], ["Viento", m[3] != null && num(m[3]) + " km/h" + (m[4] > m[3] + .5 ? `, ráfaga ${num(m[4])}` : "")], ["Presión", m[5] != null && num(m[5]) + " hPa"], ["Lluvia de hoy", m[6] != null && num(m[6], 1) + " mm"], [l[0][0] < Date.now() - 23 * 36e5 ? "Últimas 24 h" : "Desde que mide", `${num(Math.min(...t), 1)}° a ${num(Math.max(...t), 1)}°`]].filter(x => x[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
     if (!nota) $("casa-n").textContent = viejo ? `Atención: la última medición es del ${hora}.` : `Medido a las ${hora}. Este recuadro es privado.`;
   }
   async function refresh() {
