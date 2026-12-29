@@ -289,10 +289,15 @@
     const part = (list.length < 12 ? list.slice(0, Math.max(0, list.length - 5)).map(h => h.p6) : list.slice(0, list.length - 11).map(h => h.p12)).filter(hay), own = part.length > 0;
     const p = Math.round(max([0, ...own ? part : list.map(h => h.p).filter(hay)])), word = p >= 50 ? "probable" : p >= 20 ? "posible" : "poco probable";
     if (p < 10) return { p, text: "Sin lluvia prevista para el resto del día." };
-    const w = p < 20 ? [] : list.filter(h => wet(h.c) && h.p >= 10 || h.p >= 30);
-    if (!w.length) return { p, text: `Lluvia ${word} en el resto del día (${p} %).` };
+    if (p < 20) return { p, text: `Lluvia poco probable hoy (${p} %).` };
+    const w = list.filter(h => wet(h.c) && h.p >= 10 || h.p >= 30);
+    if (!w.length) {
+      // Ninguna hora se destaca lo suficiente: se dice desde cuándo es más probable, la primera hora que llega al 60 % de la más alta.
+      const alta = max(list.map(h => h.p ?? 0)), i = list.findIndex(h => (h.p ?? 0) >= alta * .6);
+      return i > 0 ? { p, desde: list[i].h, text: `Lluvia ${word} a partir de las ${list[i].h} h (${p} %).` } : { p, text: `Lluvia ${word} en las próximas horas (${p} %).` };
+    }
     const nieve = w.some(h => [71, 73, 75, 77, 85, 86].includes(h.c)), kind = w.some(h => h.c >= 95) ? "Tormenta" : nieve ? "Nieve" : w.some(h => h.c >= 60) || !w.some(h => wet(h.c)) ? "Lluvia" : "Llovizna";
-    return { p, text: `${kind} ${word} entre las ${w[0].h} y las ${w.at(-1).h + 1} h (${p} %).` };
+    return { p, desde: w[0].h, text: `${kind} ${word} entre las ${w[0].h} y las ${w.at(-1).h + 1} h (${p} %).` };
   }
   // Todo lo que informa el estado del tiempo: estaciones del SMN y aeropuertos.
   const estaciones = (smn, air) => [...(smn?.estaciones ?? []), ...(air?.aeropuertos ?? []).map(a => ({ lat: a.lat, lon: a.lon, obs: a }))].filter(e => e.obs?.estado);
