@@ -24,34 +24,30 @@ async function api(params) {
 }
 $("loc").innerHTML = (navigator.geolocation ? '<option value="aqui">Mi ubicación</option>' : "") + zones.map(z => `<optgroup label="${z}">${LOCALIDADES.filter(l => l.zona == z).map(l => `<option value="${l.id}">${l.nombre}</option>`).join("")}</optgroup>`).join("");
 
-// Lluvia en las horas de la lista: probable (50 % o más) o posible (20 % o más y el modelo da lluvia), y desde qué hora.
-// La probabilidad es la de que llueva en algún momento de 12 horas, no la de una hora sola.
-function nextRain(list) {
-  const wet = h => ["lluvia", "nieve", "rayo"].includes(wx(h.c).k);
-  const all = list.slice(0, Math.max(1, list.length - 11)).filter(h => h.p12 != null);
-  if (all.length) {
-    const top = all.find(h => h.p12 >= 50) || all.reduce((a, h) => h.p12 > a.p12 ? h : a), from = list.indexOf(top), part = list.slice(from, from + 12);
-    let i = part.findIndex(h => wet(h) && h.p >= 10 || h.p >= 30);
-    if (i < 0) i = part.reduce((m, h, j) => h.p > part[m].p ? j : m, 0);
-    return top.p12 < 20 ? null : describe(from + i, top.p12, top.p12 >= 50 ? "probable" : "posible");
-  }
-  let i = list.findIndex(h => h.p >= 50), word = "probable";
-  if (i < 0) { i = list.findIndex(h => h.p >= 30 || h.p >= 20 && wet(h)); word = "posible"; }
-  return i < 0 ? null : describe(i, list[i].p, word);
-  function describe(i, p, word) {
-    const h = list[i], storm = wx(h.c).k == "rayo";
-    return { i, p, sure: word == "probable", text: `${wx(h.c).k == "nieve" ? "Nieve" : storm ? "Tormenta" : kind(h)?.[0] || "Lluvia"} ${word}`, at: `desde las ${h.t.slice(11, 13)} h${h.t.slice(0, 10) != list[0].t.slice(0, 10) ? " de mañana" : ""}` };
-  }
-}
-// Sin lluvia probable ni posible: con 10 % o más se dice que es poco probable, no que no va a llover.
-const low = list => { const l = list.slice(0, Math.max(1, list.length - 11)).map(h => h.p12).filter(p => p != null), p = Math.max(...(l.length ? l : list.map(h => h.p ?? 0))); return p >= 10 ? n(p) : 0; };
 // Nombre del tiempo de ahora: si llueve, con su grado según los milímetros de esta hora.
 // Milímetros con que se nombra la lluvia: los que informa un aeropuerto cercano para la hora actual o, si no, los del pronóstico.
 const amount = h => h.visto ?? h.mm;
 const rainName = (w, h) => w.k == "lluvia" && w.t != "Lluvia helada" && h.c < 95 && amount(h) >= .1 ? kind(h)[0] : w.t;
+// Lluvia en lo que queda del día de hoy, sin pasar de la medianoche.
+const deHoy = h => h.filter(x => x.t.slice(0, 10) == h[0].t.slice(0, 10)).map(x => ({ ...x, h: +x.t.slice(11, 13) }));
 function headline(h, raining) {
-  const r = nextRain(h.slice(0, 24)), p = r ? 0 : low(h.slice(0, 24));
-  return !r ? (raining ? (p ? "Más tarde, lluvia poco probable." : "Más tarde, sin lluvia prevista.") : p ? `Lluvia poco probable en las próximas 24 horas (${p} %).` : "Sin lluvia prevista en las próximas 24 horas.") : r.i == 0 ? (raining ? (kind(h[1] ?? h[0]) ? "Sigue en las próximas horas." : "Puede seguir en las próximas horas.") : "Puede llover en las próximas horas.") : `${r.text} ${r.at}.`;
+  if (!h.length) return "";
+  const hoy = deHoy(h);
+  if (!raining) return Ajuste.lluviaHoy(hoy).text;
+  if (hoy.length < 2) return "";
+  if (kind(hoy[1])) return "Sigue en las próximas horas.";
+  const r = Ajuste.lluviaHoy(hoy.slice(1));
+  return r.p < 10 ? "Más tarde, sin lluvia prevista." : r.text.replace(/^./, c => "Más tarde, " + c.toLowerCase());
+}
+// Pasado el mediodía se suma algo de mañana, solo si cambia el tiempo: pasa a ser probable que llueva, deja de serlo o la máxima varía 6° o más.
+// Usa los mismos valores que el listado de días.
+function manana(D, d0, hoy, hora) {
+  const p = D.precipitation_probability_max?.[d0 + 1], t = D.temperature_2m_max[d0 + 1] - D.temperature_2m_max[d0], l = [];
+  if (hora < 12 || D.time[d0 + 1] == null) return "";
+  if (p >= 50 && hoy < 50) l.push(`${{ rayo: "tormenta", nieve: "nieve" }[wx(D.weather_code[d0 + 1]).k] || "lluvia"} probable (${n(p)} %)`);
+  else if (p != null && p < 20 && hoy >= 50) l.push(p < 10 ? "sin lluvia prevista" : "lluvia poco probable");
+  if (Math.abs(t) >= 6) l.push(`${t < 0 ? "más fresco" : "más calor"}, con ${n(D.temperature_2m_max[d0 + 1])}° de máxima`);
+  return l.length ? ` Mañana, ${l.join(" y ")}.` : "";
 }
 // Cielo animado de la portada, con el tiempo de ahora.
 function scene(c, k, seen, D, d0) {
@@ -75,7 +71,7 @@ function render() {
   let i = H.time.findIndex(t => t.slice(0, 13) >= nowKey);
   if (i < 0) i = H.time.length;
   // Open-Meteo da la lluvia de la hora anterior: la de las 14 cae entre las 13 y las 14. Por eso se toma la hora siguiente.
-  hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j + 1], p12: H.prob12?.[i + j + 1], c: H.weather_code[i + j + 1], mm: H.precipitation?.[i + j + 1], w: H.wind_speed_10m[i + j], vto: (H.viento ?? H.wind_speed_10m)[i + j], d: H.wind_direction_10m[i + j], g: H.wind_gusts_10m?.[i + j + 1] }));
+  hours = H.time.slice(i, i + 72).map((t, j) => ({ t, v: H.temperature_2m[i + j], p: H.precipitation_probability[i + j + 1], p12: H.prob12?.[i + j + 1], p6: H.prob6?.[i + j + 1], c: H.weather_code[i + j + 1], mm: H.precipitation?.[i + j + 1], w: H.wind_speed_10m[i + j], vto: (H.viento ?? H.wind_speed_10m)[i + j], d: H.wind_direction_10m[i + j], g: H.wind_gusts_10m?.[i + j + 1] }));
   // Si el satélite ve el cielo despejado o solo cirrus, la lluvia débil prevista para esta hora no se muestra.
   const code = Ajuste.ahora(c.weather_code, seen, Rayos.cerca(cur), hours[0]?.mm, measured(cur)), w = wx(code);
   if (Ajuste.seco(seen) && hours[0]?.c > 50 && !(hours[0].mm >= 1)) Object.assign(hours[0], { c: Ajuste.ahora(0, seen), mm: 0 });
@@ -91,7 +87,8 @@ function render() {
   if (!c.is_day && $("hero").className != "noche") $("hero").className += " oscuro";
   $("sky").innerHTML = icon(w.k, c.is_day);
   bigTemp(n(c.temperature_2m)); $("sens").textContent = `Sensación ${n(c.apparent_temperature)}°`; ring();
-  $("say").textContent = rainName(w, hours[0]) + ". " + luego;
+  const queda = Ajuste.lluviaHoy(deHoy(hours)).p, llueve = ["lluvia", "nieve", "rayo"].includes(w.k);
+  $("say").textContent = (rainName(w, hours[0]) + ". " + luego).trim() + manana(D, d0, llueve ? 100 : queda, +nowKey.slice(11, 13));
   $("meta").textContent = `Datos de las ${c.time.slice(11, 16)}.`;
   const dir = ["norte","noreste","este","sudeste","sur","sudoeste","oeste","noroeste"][Math.round(c.wind_direction_10m / 45) % 8];
   $("facts").innerHTML = [["Viento del " + dir, n(c.viento ?? c.wind_speed_10m) + " km/h"], ["Ráfagas", n(Math.max(c.wind_gusts_10m, c.viento ?? 0)) + " km/h"], ["Humedad", n(c.relative_humidity_2m) + " %"], ["Presión", n(c.pressure_msl) + " hPa"], ["UV máximo de hoy", n(D.uv_index_max[d0])], ["Sale y se pone el sol", D.sunrise[d0].slice(11, 16) + " a " + D.sunset[d0].slice(11, 16)]].map(f => `<div><b>${f[1]}</b><span>${f[0]}</span></div>`).join("");
@@ -151,13 +148,13 @@ function showSmn() {
   const v = Ajuste.visto(sat, cur.sat ?? cur.id, data.current.is_day);
   $("nubes").textContent = v ? `Cielo visto por satélite a las ${v.hora}: ${v.texto}. ${v.tipo ? `${v.tipo.nombre}${v.tipo.detalle ? `: ${v.tipo.detalle[0].toLowerCase()}${v.tipo.detalle.slice(1)}` : "."}` : ""} ${v.cambio}`.replace(/ +/g, " ").trim() : "";
 }
-// Aviso: lluvia medida por el SMN en la última hora o probable en las próximas 12.
+// Aviso: solo lo que pasa ahora (rayos cerca o lluvia). Lo que viene se dice una sola vez, arriba, en headline().
 function rain(e) {
-  const ray = Rayos.cerca(cur), code = Ajuste.ahora(data.current.weather_code, Ajuste.visto(sat, cur.sat ?? cur.id, data.current.is_day), ray, hours[0]?.mm, measured(cur)), r = nextRain(hours.slice(0, 12)), falling = ["lluvia", "nieve", "rayo"].includes(wx(code).k);
+  const ray = Rayos.cerca(cur), code = Ajuste.ahora(data.current.weather_code, Ajuste.visto(sat, cur.sat ?? cur.id, data.current.is_day), ray, hours[0]?.mm, measured(cur)), falling = ["lluvia", "nieve", "rayo"].includes(wx(code).k);
   const seen = e && km(e) <= 25 && Date.now() - Date.parse(e.obs.hora + ":00-03:00") < 1.5 * 36e5 && /lluvia|llovizna|tormenta|chaparr/i.test(e.obs.estado) && !/hora anterior/i.test(e.obs.estado);
   const cerca = ray?.edad < 45 && ray.n25 > 1;
-  $("aviso").className = cerca || seen || falling || r?.sure && r.i < 6 ? "si" : "";
-  $("aviso").textContent = cerca ? `Rayos a ${n(Math.max(1, ray.km))} km de ${cur.nombre} a las ${ray.hora}. Si escuchás truenos, entrá a un lugar cerrado.` : falling && hours[0]?.visto ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el informe de ${airRain(cur).nombre} de las ${airRain(cur).hora.slice(11)}.` : seen ? `Llueve: el SMN lo midió en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}.` : falling ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el pronóstico.` : r ? `${r.text} en ${cur.nombre} ${r.i ? r.at : "en esta hora"} (${n(r.p)} %).` : low(hours.slice(0, 12)) ? `Lluvia poco probable en ${cur.nombre} en las próximas 12 horas (${low(hours.slice(0, 12))} %).` : `El pronóstico no da lluvia en ${cur.nombre} en las próximas 12 horas.`;
+  $("aviso").className = cerca || seen || falling ? "si" : "";
+  $("aviso").textContent = cerca ? `Rayos a ${n(Math.max(1, ray.km))} km de ${cur.nombre} a las ${ray.hora}. Si escuchás truenos, entrá a un lugar cerrado.` : falling && hours[0]?.visto ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el informe de ${airRain(cur).nombre} de las ${airRain(cur).hora.slice(11)}.` : seen ? `Llueve: el SMN lo midió en ${e.nombre} a las ${e.obs.hora.slice(11, 16)}.` : falling ? `${rainName(wx(code), hours[0])} en ${cur.nombre}, según el pronóstico.` : "";
 }
 // Viento que empuja el agua: del este al sur la hace subir; del oeste al norte, bajar.
 function wind() {

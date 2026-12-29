@@ -281,7 +281,20 @@
     if (codigo > 3) return codigo;
     return v.nubes < 80 ? 2 : v.tipo?.fina === false ? 3 : Math.max(codigo, 2);
   }
+  // Lluvia en lo que queda del día: la misma frase y el mismo número en la app, las portadas y el resumen. No habla de mañana (pedido de Juan Pablo, 29/12/2026).
+  // Cada hora de la lista: h (hora), c (código del tiempo), p, p6 y p12 (probabilidad en esa hora y en las 6 o 12 que empiezan ahí).
+  function lluviaHoy(list) {
+    const wet = c => c > 50, max = a => Math.max(...a), hay = x => x != null;
+    // La probabilidad es la de que llueva en algún momento de 12 (o 6) horas sin pasar de la medianoche. Con menos de 6 horas por delante, la de la hora más alta.
+    const part = (list.length < 12 ? list.slice(0, Math.max(0, list.length - 5)).map(h => h.p6) : list.slice(0, list.length - 11).map(h => h.p12)).filter(hay), own = part.length > 0;
+    const p = Math.round(max([0, ...own ? part : list.map(h => h.p).filter(hay)])), word = p >= 50 ? "probable" : p >= 20 ? "posible" : "poco probable";
+    if (p < 10) return { p, text: "Sin lluvia prevista para el resto del día." };
+    const w = p < 20 ? [] : list.filter(h => wet(h.c) && h.p >= 10 || h.p >= 30);
+    if (!w.length) return { p, text: `Lluvia ${word} en el resto del día (${p} %).` };
+    const nieve = w.some(h => [71, 73, 75, 77, 85, 86].includes(h.c)), kind = w.some(h => h.c >= 95) ? "Tormenta" : nieve ? "Nieve" : w.some(h => h.c >= 60) || !w.some(h => wet(h.c)) ? "Lluvia" : "Llovizna";
+    return { p, text: `${kind} ${word} entre las ${w[0].h} y las ${w.at(-1).h + 1} h (${p} %).` };
+  }
   // Todo lo que informa el estado del tiempo: estaciones del SMN y aeropuertos.
   const estaciones = (smn, air) => [...(smn?.estaciones ?? []), ...(air?.aeropuertos ?? []).map(a => ({ lat: a.lat, lon: a.lon, obs: a }))].filter(e => e.obs?.estado);
-  root.Ajuste = { MODELOS, estaciones, firme, observado, temperatura, actual, visto, ahora, seco, llueve, cielo };
+  root.Ajuste = { MODELOS, lluviaHoy, estaciones, firme, observado, temperatura, actual, visto, ahora, seco, llueve, cielo };
 })(globalThis);

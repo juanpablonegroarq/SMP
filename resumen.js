@@ -11,16 +11,6 @@
   const long = (d, o) => { const s = new Date(d + "T12:00:00Z").toLocaleDateString("es-AR", { timeZone: "UTC", ...o }).replace(",", ""); return s[0].toUpperCase() + s.slice(1); };
   const plus = (d, k) => new Date(Date.parse(d + "T12:00:00Z") + k * 864e5).toISOString().slice(0, 10);
 
-  function rain(list) {
-    // La probabilidad es la de que llueva en algún momento de 12 (o 6) horas dentro del resto del día.
-    const part = (list.length < 12 ? list.slice(0, Math.max(0, list.length - 5)).map(h => h.p6) : list.slice(0, list.length - 11).map(h => h.p12)).filter(x => x != null), own = part.length > 0;
-    const w = own ? list.filter(h => wet(h.c) && h.p >= 10 || h.p >= 30) : list.filter(h => h.p >= 50 || h.p >= 20 && wet(h.c));
-    if (own && max(part) >= 10 && (max(part) < 20 || !w.length)) return `Lluvia ${max(part) < 20 ? "poco probable" : max(part) < 50 ? "posible" : "probable"} en el resto del día (${max(part)} %).`;
-    if (!w.length || own && max(part) < 20) return "Sin lluvia prevista para el resto del día.";
-    const top = max(own ? part : w.map(h => h.p)), kind = w.some(h => h.c >= 95) ? "Tormenta" : w.some(h => h.c >= 60) || !w.some(h => wet(h.c)) ? "Lluvia" : "Llovizna";
-    const a = w[0].h, b = w.at(-1).h + 1;
-    return `${kind} ${top >= 50 ? "probable" : "posible"} entre las ${a} y las ${b} h (${own ? "" : "hasta "}${top} %).`;
-  }
   // Solo se nombra el río si el pronóstico del INA llega al nivel de alerta en los próximos 3 días, o al de aguas bajas hasta mañana.
   function river(rio, now) {
     const e = rio?.escalas.find(x => !x.rio && x.prono?.length); if (!e) return "";
@@ -43,7 +33,7 @@
     const parts = [["Por la mañana", 6, 12], ["Por la tarde", 12, 18], ["Por la noche", 18, 24]].map(([n, a, b]) => { const s = hs.filter(x => x.h >= a && x.h < b); if (!s.length) return ""; const lo = r(min(s.map(x => x.t))), hi = r(max(s.map(x => x.t))); return `${n}: ${lo == hi ? lo : `${lo}° a ${hi}`}°, ${name(max(s.map(x => x.c)))}`; });
     const dir = ["norte", "noreste", "este", "sudeste", "sur", "sudoeste", "oeste", "noroeste"][r(D.wind_direction_10m_dominant[i] / 45) % 8], uv = r(D.uv_index_max[i]);
     const next = [1, 2, 3].map(k => i + k).filter(j => D.temperature_2m_max[j] != null).map(j => { const pt = D.precipitation_probability_max[j]; return `${long(D.time[j], { weekday: "long" })}: ${r(D.temperature_2m_min[j])}° a ${r(D.temperature_2m_max[j])}°, ${pt >= 50 ? "lluvia probable" : pt >= 20 && wet(D.weather_code[j]) ? "lluvia posible" : pt >= 20 ? "lluvia poco probable" : "sin lluvia prevista"}${pt >= 20 ? ` (${pt} %)` : ""}`; });
-    return [...head(d, now), `🌡️ Mínima ${r(D.temperature_2m_min[i])}°, máxima ${r(D.temperature_2m_max[i])}°`, ...parts.filter(Boolean), "", `☔ ${rain(hs)}`, `💨 Viento del ${dir}, ráfagas de hasta ${r(D.wind_gusts_10m_max[i])} km/h`,
+    return [...head(d, now), `🌡️ Mínima ${r(D.temperature_2m_min[i])}°, máxima ${r(D.temperature_2m_max[i])}°`, ...parts.filter(Boolean), "", `☔ ${Ajuste.lluviaHoy(hs).text}`, `💨 Viento del ${dir}, ráfagas de hasta ${r(D.wind_gusts_10m_max[i])} km/h`,
       `☀️ UV máximo ${uv} (${uv >= 11 ? "extremo" : uv >= 8 ? "muy alto" : uv >= 6 ? "alto" : uv >= 3 ? "moderado" : "bajo"})`, river(rio, now), "", "*Próximos días*", ...next, ...foot("Open-Meteo" + (river(rio, now) ? " e INA" : ""))].filter((x, k, a) => x !== "" || a[k - 1] !== "").join("\n");
   }
   // Versión corta con el modelo del SMN, por si Open-Meteo no responde.
