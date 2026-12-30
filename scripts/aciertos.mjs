@@ -28,13 +28,13 @@ const h = await historial();
 try {
   const todos = leer("pronostico.json") ?? [], smn = leer("smn.json"), air = leer("aeropuertos.json"), corr = leer("correccion.json"), modelo = leer("modelo.json"), sat = leer("satelite.json"), est = Ajuste.estaciones(smn, air);
   if (hora >= 8 && hora < 13 && !h.pron[manana]) {
-    const p = {};
+    const p = {}, crudo = {}, tres = (d, i) => [d.temperature_2m_min[i], d.temperature_2m_max[i]].map(x => Math.round(x * 10) / 10).concat(Math.round(d.precipitation_probability_max[i]));
     for (const f of todos) {
       const l = LUGARES.find(x => x.id == f.lugar); if (!l || !f.otros) continue;
       const d = Ajuste.satelital(Ajuste.observado(Ajuste.temperatura(Ajuste.firme(structuredClone(f), f.otros, modelo, l.id), corr, smn, l, air), est, l, now), sat, l.id, now), i = d.daily.time.indexOf(manana);
-      if (i > 0) p[l.id] = [d.daily.temperature_2m_min[i], d.daily.temperature_2m_max[i]].map(x => Math.round(x * 10) / 10).concat(Math.round(d.daily.precipitation_probability_max[i]));
+      if (i > 0) { p[l.id] = tres(d.daily, i); crudo[l.id] = tres(f.daily, f.daily.time.indexOf(manana)); }
     }
-    if (Object.keys(p).length > 50) h.pron[manana] = p;
+    if (Object.keys(p).length > 50) { h.pron[manana] = p; (h.crudo ??= {})[manana] = crudo; }
   }
   // 2. Las horas con informe de una estación cercana, y en cuáles llovió. Cada número lleva un bit por hora.
   for (const l of LUGARES) for (const e of est) {
@@ -68,15 +68,17 @@ try {
 } catch (e) { console.warn("Aciertos, SMN:", e.message); }
 
 // 4. Los días terminados que tienen pronóstico y medición. Lluvia: 1 si alguna hora la informó, 0 si hubo al menos 16 horas con informe y ninguna con lluvia.
+// Cada localidad: lo que dijo SMP (mínima, máxima, probabilidad de lluvia), lo medido (mínima, máxima, lluvia) y dos referencias:
+// el mismo pronóstico sin las correcciones de SMP y lo medido el día anterior ("mañana será igual que hoy").
+const llovio = (f, id) => { const [n, ll] = h.horas[f]?.[id] ?? [0, 0]; return ll ? 1 : n.toString(2).replaceAll("0", "").length >= 16 ? 0 : null; };
 for (const f in h.medido) if (f < hoy && h.pron[f]) {
-  const d = {};
-  for (const id in h.medido[f]) if (h.pron[f][id]) {
-    const [n, ll] = h.horas[f]?.[id] ?? [0, 0], cuantas = n.toString(2).replaceAll("0", "").length;
-    d[id] = [...h.pron[f][id], ...h.medido[f][id], ll ? 1 : cuantas >= 16 ? 0 : null];
-  }
+  const d = {}, antes = new Date(Date.parse(f) - 24 * H).toISOString().slice(0, 10);
+  for (const id in h.medido[f]) if (h.pron[f][id])
+    d[id] = [...h.pron[f][id], ...h.medido[f][id], llovio(f, id), ...(h.crudo?.[f]?.[id] ?? [null, null, null]), ...(h.medido[antes]?.[id] ?? [null, null]), llovio(antes, id)];
   h.dias[f] = d;
 }
 const borrar = (o, n) => { for (const f in o) if (f < local(now - n * 24 * H).slice(0, 10)) delete o[f]; };
-borrar(h.pron, 3); borrar(h.medido, 3); borrar(h.horas, 3); borrar(h.dias, 60);
+borrar(h.pron, 3); borrar(h.crudo ?? {}, 3); borrar(h.medido, 4); borrar(h.horas, 4); // Un día más, para tener el anterior.
+borrar(h.dias, 60);
 fs.writeFileSync(path.join(site, ARCHIVO), JSON.stringify(h));
 console.log(`Aciertos: ${Object.keys(h.dias).length} días comparados, pronóstico para ${Object.keys(h.pron).join(", ") || "ninguno"}, ${Object.keys(h.medido[Object.keys(h.medido).sort().at(-1)] ?? {}).length} localidades con medición.`);
