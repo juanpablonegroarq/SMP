@@ -220,13 +220,17 @@ export async function actualizar(env, momento = Date.now()) {
 // Cada 10 minutos guarda la última medición en KV, y cada media hora la compara con la del SMN de la misma hora.
 const REFERENCIA = "Buenos Aires"; // Como nombra el SMN al observatorio de Villa Ortúzar.
 export async function medir(env) {
-  const q = new URLSearchParams({ application_key: env.ECOWITT_APP_KEY, api_key: env.ECOWITT_API_KEY, mac: env.ECOWITT_MAC.trim(), call_back: "outdoor,wind,pressure,rainfall,rainfall_piezo", temp_unitid: 1, wind_speed_unitid: 7, pressure_unitid: 3, rainfall_unitid: 12 });
+  const q = new URLSearchParams({ application_key: env.ECOWITT_APP_KEY, api_key: env.ECOWITT_API_KEY, mac: env.ECOWITT_MAC.trim(), call_back: "all", temp_unitid: 1, wind_speed_unitid: 7, pressure_unitid: 3, rainfall_unitid: 12, solar_irradiance_unitid: 16 });
   const r = await fetch("https://api.ecowitt.net/api/v3/device/real_time?" + q).catch(() => { throw Error("no se pudo conectar"); });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.code !== 0) throw Error(`Ecowitt respondió ${j.code ?? r.status}`); // Sin la dirección: lleva las claves.
   const v = x => { const n = parseFloat(x?.value); return Number.isFinite(n) ? n : null; }, o = j.data?.outdoor;
   if (v(o?.temperature) == null) throw Error("la estación no mandó temperatura");
-  return [Number(o.temperature.time) * 1000, v(o.temperature), v(o.humidity), v(j.data.wind?.wind_speed), v(j.data.wind?.wind_gust), v(j.data.pressure?.relative), v(j.data.rainfall?.daily ?? j.data.rainfall_piezo?.daily), v(j.data.rainfall?.rain_rate ?? j.data.rainfall_piezo?.rain_rate)];
+  const d = j.data, ll = d.rainfall ?? d.rainfall_piezo;
+  const lectura = [Number(o.temperature.time) * 1000, v(o.temperature), v(o.humidity), v(j.data.wind?.wind_speed), v(j.data.wind?.wind_gust), v(j.data.pressure?.relative), v(j.data.rainfall?.daily ?? j.data.rainfall_piezo?.daily), v(j.data.rainfall?.rain_rate ?? j.data.rainfall_piezo?.rain_rate)];
+  // Lo demás que muestra la estación: solo la última medición, para el recuadro privado.
+  const todo = { sensacion: v(o.feels_like), aparente: v(o.app_temp), rocio: v(o.dew_point), rumbo: v(d.wind?.wind_direction), absoluta: v(d.pressure?.absolute), evento: v(ll?.event), hora: v(ll?.hourly), semana: v(ll?.weekly), mes: v(ll?.monthly), anio: v(ll?.yearly), sol: v(d.solar_and_uvi?.solar), uv: v(d.solar_and_uvi?.uvi), tempAdentro: v(d.indoor?.temperature), humAdentro: v(d.indoor?.humidity) };
+  return { lectura, todo };
 }
 // Empareja la medición del SMN con la de la estación más cercana en hora, a 10 minutos como mucho.
 export function emparejar(c, obs) {
@@ -244,7 +248,8 @@ export async function casa(env, momento = Date.now()) {
   if (!await env.AVISOS.get("casa:enlace")) await env.AVISOS.put("casa:enlace", `${SITIO}/SMP/#mi-estacion=${b64(crypto.getRandomValues(new Uint8Array(24)))}`);
   const c = await env.AVISOS.get("casa", "json") || { lecturas: [], pares: [] };
   try {
-    const m = await medir(env);
+    const { lectura: m, todo } = await medir(env);
+    c.todo = todo;
     if (c.lecturas.at(-1)?.[0] != m[0]) c.lecturas.push(m);
     c.lecturas = c.lecturas.filter(l => momento - l[0] < 24 * 36e5);
     c.error = null;
@@ -277,7 +282,7 @@ async function mia(pedido, env, responder) {
   if (clave.length < 30) return responder({ error: "todavía no hay enlace" }, 503);
   if (!await igual(pedido.headers.get("x-clave") || "", clave)) return responder({ error: "enlace vencido" }, 401);
   const c = await env.AVISOS.get("casa", "json") || { lecturas: [] };
-  return responder({ error: c.error || null, lecturas: c.lecturas });
+  return responder({ error: c.error || null, lecturas: c.lecturas, todo: c.todo });
 }
 
 export default {
