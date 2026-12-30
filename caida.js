@@ -22,13 +22,13 @@ const Caida = (() => {
       if (suma(medido) < .5 && suma(est.slice(0, fin + 1)) >= 10) continue;
       return { horas, mm: [...medido, ...est.slice(fin + 1)], de: { nombre: p.nombre, d: p.d, hasta: horas[fin], falta: suma(est.slice(fin + 1)) } };
     }
-    return { horas, mm: est, de: null };
+    return { horas, mm: est, de: null, rango: [tot[1], tot[n - 2]] };
   }
   function dibujar() {
     $("caida").hidden = !estado; if (!estado) return;
     const t = suma(estado.mm), de = estado.de, poca = t < .2, hh = x => +x.slice(11, 13);
     $("caida-v").textContent = poca ? (de ? "No llovió" : "Sin lluvia") : t < 1 ? "Menos de 1 mm" : de ? `${mm(t)} mm` : `Unos ${mm(Math.round(t))} mm`;
-    $("caida-t").textContent = de ? `Medido por un pluviómetro que publica el INA (${de.nombre}), a ${Math.max(1, Math.round(de.d))} km, hasta ${hh(de.hasta) == 1 ? "la" : "las"} ${hh(de.hasta)} h.${de.hasta != estado.horas[23] ? " Las horas siguientes son estimadas." : ""}` : `${poca ? "Según" : "Es una estimación de"} varios modelos: no hay un pluviómetro cerca con datos en vivo. ${poca ? "Pudo caer algo de lluvia aislada." : "La cantidad real puede ser bastante distinta."}`;
+    $("caida-t").textContent = de ? `Medido por un pluviómetro que publica el INA (${de.nombre}), a ${Math.max(1, Math.round(de.d))} km, hasta ${hh(de.hasta) == 1 ? "la" : "las"} ${hh(de.hasta)} h.${de.hasta != estado.horas[23] ? " Las horas siguientes son estimadas." : ""}` : `${poca ? "Según" : "Es una estimación de"} varios modelos: no hay un pluviómetro cerca con datos en vivo. ${poca ? "Pudo caer algo de lluvia aislada." : `Los modelos dan entre ${mm(Math.round(estado.rango[0]))} y ${mm(Math.round(estado.rango[1]))} mm.`}`;
     const box = $("caida-c"), W = box.clientWidth; box.hidden = poca;
     if (poca || !W) return;
     const cw = W / 24, bw = Math.max(4, cw - 3), max = Math.max(4, ...estado.mm), hoy = estado.horas[23].slice(0, 10), top = estado.mm.indexOf(Math.max(...estado.mm));
