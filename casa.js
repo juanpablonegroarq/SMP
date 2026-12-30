@@ -24,7 +24,7 @@ const Casa = (() => {
     $("casa-l").innerHTML = [
       ["", [["Sensación térmica", si(o.sensacion, gr)], ["Humedad", si(m[2], v => num(v) + " %")], ["Punto de rocío", si(o.rocio, gr)], [l[0][0] < Date.now() - 23 * 36e5 ? "Últimas 24 h" : "Desde que mide", `${num(Math.min(...t), 1)}° a ${num(Math.max(...t), 1)}°`]]],
       ["Viento", [["Velocidad", si(m[3], v => num(v) + " km/h")], ["Dirección", si(o.rumbo, v => m[3] < .5 ? "Sin viento" : `Del ${RUMBO[Math.round(v / 45) % 8]} (${num(v)}°)`)], ["Ráfaga", si(m[4], v => num(v) + " km/h")]]],
-      ["Lluvia", [["Intensidad", si(m[7], v => mm(v) + "/h")], ["Última hora", si(o.hora, mm)], ["Esta lluvia", si(o.evento, mm)], ["Hoy", si(m[6], mm)], ["Esta semana", si(o.semana, mm)], ["Este mes", si(o.mes, mm)], ["Este año", si(o.anio, mm)]]],
+      ["Lluvia", [["Intensidad", si(m[7], v => mm(v) + "/h")], ["Última hora", si(o.hora, mm)], ["Esta lluvia", si(o.evento, mm)], ["Hoy", si(m[6], mm)], ["Últimas 24 h", l[0][0] < Date.now() - 23 * 36e5 && m[6] != null ? mm(l.reduce((s, x, i) => i && x[6] != null && l[i - 1][6] != null ? s + (x[6] >= l[i - 1][6] ? x[6] - l[i - 1][6] : x[6]) : s, 0)) : null], ["Esta semana", si(o.semana, mm)], ["Este mes", si(o.mes, mm)], ["Este año", si(o.anio, mm)]]],
       ["Presión", [["Relativa", si(m[5], v => num(v, 1) + " hPa")], ["Absoluta", si(o.absoluta, v => num(v, 1) + " hPa")]]],
       ["Sol", [["Radiación solar", si(o.sol, v => num(v) + " W/m²")], ["Índice UV", si(o.uv, v => num(v))]]],
       ["Adentro", [["Temperatura", si(o.tempAdentro, gr)], ["Humedad", si(o.humAdentro, v => num(v) + " %")]]],

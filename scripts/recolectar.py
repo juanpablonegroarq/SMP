@@ -341,6 +341,44 @@ def rio():
     return {"escalas": escalas}
 
 
+# Pluviómetros del INA con datos cada hora, a menos de 7 km de alguna localidad: código, nombre, latitud y longitud.
+PLUVIOMETROS = [
+    (8305, "Universidad de La Matanza", -34.6661, -58.5694),
+    (6512, "Ezeiza", -34.7972, -58.5203),
+    (2115, "Corrientes, Paraná", -27.4597, -58.8333),
+    (8219, "Corrientes, ICA", -27.4719, -58.8222),
+    (2153, "El Calafate", -50.32, -72.2611),
+    (6701, "Santa Rosa", -36.6214, -64.3219),
+    (7292, "Universidad Nacional del Litoral", -31.6403, -60.6681),
+    (7256, "Centro Regional Litoral", -31.6158, -60.6747),
+    (8276, "Concepción del Uruguay", -32.4975, -58.2322),
+    (8296, "San Salvador de Jujuy", -24.2083, -65.2986),
+]
+
+
+def pluvio():
+    """Lluvia medida en las últimas horas. Cada valor es la de la hora que termina en ese momento."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    ahora = dt.datetime.now(AR)
+
+    def leer(p):
+        cod, nombre, lat, lon = p
+        try:
+            filas = ina("datos", timeStart=(ahora - dt.timedelta(hours=28)).strftime("%Y-%m-%dT%H:%M"), timeEnd=(ahora + dt.timedelta(days=1)).date().isoformat(), siteCode=cod, varId=27)
+        except Exception as ex:  # noqa: BLE001
+            print(f"Pluviómetro con error: {nombre}: {ex}")
+            return None
+        horas = {f["timeend"][:16]: f["valor"] for f in filas if f["valor"] is not None and 0 <= f["valor"] < 200 and f["timeend"][14:16] == "00"}
+        return {"nombre": nombre, "lat": lat, "lon": lon, "horas": horas} if horas else None
+
+    with ThreadPoolExecutor(4) as grupo:
+        estaciones = [e for e in grupo.map(leer, PLUVIOMETROS) if e]
+    if not estaciones:
+        raise RuntimeError("el INA no devolvió lluvia medida")
+    return {"estaciones": estaciones}
+
+
 def pixel(f, lat, lon):
     """Fila y columna de un punto en la imagen del satélite (proyección geoestacionaria del GOES)."""
     p = f["goes_imager_projection"].attrs
@@ -958,7 +996,7 @@ def correccion(dias=30):
 def main():
     DATOS.mkdir(exist_ok=True)
     mal = 0
-    for nombre, f in (("smn", smn), ("aeropuertos", aeropuertos), ("rio", rio), ("satelite", satelite), ("rayos", rayos), ("modelo", modelo), ("sismos", sismos), ("alertas", alertas), ("camaras", camaras), ("correccion", correccion)):
+    for nombre, f in (("smn", smn), ("aeropuertos", aeropuertos), ("rio", rio), ("pluvio", pluvio), ("satelite", satelite), ("rayos", rayos), ("modelo", modelo), ("sismos", sismos), ("alertas", alertas), ("camaras", camaras), ("correccion", correccion)):
         try:
             datos = {"actualizado": dt.datetime.now(AR).isoformat(timespec="minutes"), **f()}
             (DATOS / f"{nombre}.json").write_text(json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -966,7 +1004,7 @@ def main():
         except Exception as e:  # noqa: BLE001
             mal += 1
             print(f"Falló {nombre}; queda el archivo anterior. {e}")
-    sys.exit(mal == 10)
+    sys.exit(mal == 11)
 
 
 if __name__ == "__main__":

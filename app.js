@@ -354,7 +354,7 @@ function go(first) {
   $("oficial").href = br ? "https://portal.inmet.gov.br/" : "https://www.smn.gob.ar/alertas";
   $("oficial").textContent = br ? "Instituto Nacional de Meteorología de Brasil (INMET)" : "Servicio Meteorológico Nacional";
   $("links").innerHTML = [["Ventusky", `https://www.ventusky.com/?p=${cur.lat};${cur.lon};9&l=radar`], ["Windguru", "https://www.windguru.cz/"], ["AccuWeather", "https://www.accuweather.com/"], ...(br ? [] : [["Radar del SMN", "https://www.smn.gob.ar/radar"]])].map(l => `<a href="${l[1]}">${l[0]}</a>`).join("");
-  drawZones(now); drawTuyas(); load(); loadInmet(); Rio.go(cur); Mareas.go(cur); Rayos.go(cur); Alarmas.go(cur); Avisos.go(cur); Vecinos.go(cur); Luna.go(cur); Sismos.go(cur); Camaras.go(cur); ventusky(); if (!first) scrollTo(0, 0);
+  drawZones(now); drawTuyas(); load(); loadInmet(); Rio.go(cur); Caida.refresh(cur); Mareas.go(cur); Rayos.go(cur); Alarmas.go(cur); Avisos.go(cur); Vecinos.go(cur); Luna.go(cur); Sismos.go(cur); Camaras.go(cur); ventusky(); if (!first) scrollTo(0, 0);
 }
 // Ubicación del celular. Se redondea a 0,01 grados (cerca de 1 km) antes de usarla y se guarda solo en el equipo.
 function setHere({ lat, lon }) {
@@ -454,7 +454,7 @@ $("s-copy").onclick = async () => {
 $("s-more").onclick = () => { menu(false); navigator.share({ title: "SMP", ...shared() }).catch(() => {}); };
 document.addEventListener("click", e => { if (!$("sbox").contains(e.target)) menu(false); });
 document.addEventListener("keydown", e => { if (e.key == "Escape" && !$("smenu").hidden) { menu(false); $("share").focus(); } });
-const refresh = () => { tick = Date.now(); if (cur == aqui) locate(true); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); if (tick - suyasTick > 29 * 60e3) loadTuyas(); loadSmn(); loadSat(); loadInmet(); Vecinos.refresh(); Casa.refresh(); Rio.refresh(); Mareas.refresh(); Luna.refresh(); Camaras.refresh(); };
+const refresh = () => { tick = Date.now(); if (cur == aqui) locate(true); load(); if (tick - zoneTick > 29 * 60e3) loadZones(); if (tick - suyasTick > 29 * 60e3) loadTuyas(); loadSmn(); loadSat(); loadInmet(); Vecinos.refresh(); Casa.refresh(); Caida.refresh(); Rio.refresh(); Mareas.refresh(); Luna.refresh(); Camaras.refresh(); };
 const ro = new ResizeObserver(() => { draw(); drawRain(); }); ro.observe($("chart")); ro.observe($("lluvia-c"));
 new IntersectionObserver((e, o) => { if (e.some(x => x.isIntersecting)) { o.disconnect(); zonesSeen = true; loadZones(); } }, { rootMargin: "600px" }).observe($("zones"));
 const gps = navigator.geolocation && store.get("smp:gps"); if (gps) setHere(gps);

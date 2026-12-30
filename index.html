@@ -35,7 +35,7 @@ select,button{font:600 16px Archivo,system-ui,sans-serif;min-height:44px;border-
 #hero:has(#smenu:not([hidden])){overflow:visible;z-index:2}#sbox{position:relative}#smenu{position:absolute;right:0;top:52px;z-index:3;width:210px;padding:8px;border-radius:18px;background:#fff;box-shadow:0 8px 28px #0006;display:grid}#smenu>*{display:block;min-height:44px;line-height:44px;padding:0 14px;border-radius:12px;font-weight:600;color:#10253a;background:none;text-align:left;text-decoration:none}#smenu>*:hover{background:#e3f1fc}#s-wa::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:#25d366;margin-right:10px}
 section{padding-block:38px}.band{background:var(--band)}
 #facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:22px}#facts b{display:block;font-size:26px;font-weight:800;line-height:1.2}#facts span{color:var(--soft)}#medido{margin-top:22px}
-.ch{position:relative;touch-action:pan-y}.ch svg{display:block;width:100%;height:290px}#rio-c svg{height:264px}#mar-c svg{height:222px}#mar-c+details td{vertical-align:top}#lluvia-c svg{height:176px}#lluvia-t{font-size:19px;font-weight:600;margin-bottom:14px}.ch text{font:13px Archivo,system-ui,sans-serif;fill:var(--soft)}.ch .v{paint-order:stroke;stroke:var(--bg);stroke-width:4px;fill:var(--ink);font-weight:600}
+.ch{position:relative;touch-action:pan-y}.ch svg{display:block;width:100%;height:290px}#rio-c svg{height:264px}#mar-c svg{height:222px}#mar-c+details td{vertical-align:top}#lluvia-c svg{height:176px}#caida-c svg{height:120px}#caida-v{font-size:32px;font-weight:700;line-height:1.1;margin:0 0 10px}#lluvia-t{font-size:19px;font-weight:600;margin-bottom:14px}.ch text{font:13px Archivo,system-ui,sans-serif;fill:var(--soft)}.ch .v{paint-order:stroke;stroke:var(--bg);stroke-width:4px;fill:var(--ink);font-weight:600}
 .tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 10px;border-radius:8px;font-size:14px;white-space:nowrap}
 .day{display:grid;grid-template-columns:104px 34px 58px 36px 1fr 36px;gap:10px;align-items:center;min-height:52px;border-top:1px solid var(--line)}
 .day svg{width:32px;height:32px}.day .r{color:var(--soft);font-size:14px}.track{height:8px;border-radius:4px;background:var(--line);position:relative}.track i{position:absolute;inset-block:0;border-radius:4px;background:var(--temp)}.day b{text-align:right}
@@ -83,6 +83,7 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 <p id="avisar-n" role="status"></p><p class="note">Pueden demorar una hora o más: no reemplazan los avisos oficiales.</p></div></div></div></section>
 <section id="lluvia"><div class="in"><h2>Lluvia en las próximas 12 horas</h2><p id="lluvia-t"></p><div id="lluvia-c" class="ch"></div>
 <p class="note">En las barras, milímetros por hora; debajo, la hora y la probabilidad en %.</p></div></section>
+<section id="caida" hidden><div class="in"><h2>Lluvia de las últimas 24 horas</h2><p id="caida-v"></p><div id="caida-c" class="ch"></div><p id="caida-t" class="note"></p></div></section>
 <section><div class="in"><h2>Pronóstico</h2><div class="tabs" id="tabs"><button type="button" data-v="hora">Por hora</button><button type="button" data-v="dia">Por día</button><button type="button" data-v="tres">3 días</button><button type="button" data-v="semana">1 semana</button></div>
 <div id="v-chart"><div id="chart" class="ch"></div><details><summary>Ver hora por hora en tabla</summary><table><thead><tr><th>Hora</th><th>Temp.</th><th>Prob. lluvia</th><th>Lluvia</th><th>Viento</th></tr></thead><tbody id="rows"></tbody></table></details></div>
 <div id="v-dia"><div class="tabs" id="dsel"></div><div class="parts" id="parts"></div></div>
@@ -114,7 +115,7 @@ footer{padding-block:28px;color:var(--soft);font-size:15px}footer a{color:inheri
 <p>Comparar con otros pronósticos:</p><div class="links" id="links"></div></div></footer>
 <script src="localidades.js"></script><script src="ajuste.js"></script><script src="rayos.js"></script><script src="alarmas.js"></script><script src="sismos.js"></script><script src="luna.js"></script><script src="cielo.js"></script>
 <script src="rio.js"></script><script src="mareas.js"></script><script src="camaras.js"></script>
-<script src="avisos.js"></script><script src="vecinos.js"></script><script src="casa.js"></script><script src="app.js"></script>
+<script src="avisos.js"></script><script src="vecinos.js"></script><script src="casa.js"></script><script src="caida.js"></script><script src="app.js"></script>
 <script>
 // Contador de visitas (Cloudflare Web Analytics, sin cookies). Solo en el sitio publicado, y sin contar los navegadores automáticos que hacen las portadas y las pruebas.
 // Cada persona puede pedir que no se cuenten las suyas: queda guardado en ese dispositivo.
