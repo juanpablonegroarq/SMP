@@ -35,7 +35,9 @@ const Casa = (() => {
   async function refresh() {
     const c = clave(); if (!c) return render();
     try {
-      const r = await fetch(DIR, { headers: { "x-clave": c }, cache: "no-store", signal: AbortSignal.timeout(10000) });
+      // Al abrir la app, la primera conexión a veces se corta: se prueba una vez más.
+      const pedir = () => fetch(DIR, { headers: { "x-clave": c }, cache: "no-store", signal: AbortSignal.timeout(10000) });
+      const r = await pedir().catch(() => new Promise(f => setTimeout(f, 1500)).then(pedir));
       if (r.status == 401) { guardar(""); datos = null; abierto = true; nota = "Ese enlace ya no sirve. Pegá el nuevo."; return render(); }
       if (!r.ok) throw Error("HTTP " + r.status);
       datos = await r.json(); nota = "";
