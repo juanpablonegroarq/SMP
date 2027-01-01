@@ -3,7 +3,7 @@
 //   /smn  última medición de cada estación del SMN (datos abiertos), que se renueva cada hora.
 //   /push  alertas al celular: guarda a quién avisar y, cada minuto (Cron Trigger), manda lo nuevo de datos/avisos.json.
 //   /lluvia  respuestas a "¿Está lloviendo ahí?" de la última media hora.
-//   Además, tres veces por hora le pide a GitHub que actualice SMP. Necesita el secreto GITHUB_TOKEN: una clave de GitHub que solo pueda usar Actions en este repositorio.
+//   Además, cada 10 minutos le pide a GitHub que actualice SMP. Necesita el secreto GITHUB_TOKEN: una clave de GitHub que solo pueda usar Actions en este repositorio.
 //   /comparacion  diferencia promedio entre una estación particular y el observatorio del SMN. Es privada: nunca muestra sus mediciones ni dónde está.
 //   Necesita los secretos ECOWITT_APP_KEY, ECOWITT_API_KEY y ECOWITT_MAC. Sin ellos no hace nada.
 //   /casa  las mediciones de esa estación, solo para quien abrió el enlace privado. El servicio crea ese enlace y lo guarda en KV, en "casa:enlace"; si se borra de ahí, crea otro y el anterior deja de servir.
@@ -204,10 +204,10 @@ export async function revisar(env) {
   await kv.put("cola", JSON.stringify(cola));
 }
 
-// Pide a GitHub que actualice y publique SMP en los minutos 3, 23 y 43: las imágenes del GOES-19 aparecen unos 12 minutos después de tomadas, en los minutos 2, 12, 22, etc.
-// GitHub saltea buena parte de sus propios horarios. Sin la clave no hace nada y SMP se sigue actualizando más o menos cada hora.
+// Pide a GitHub que actualice y publique SMP cada 10 minutos (3, 13, 23, etc.): las imágenes del GOES-19 aparecen unos 12 minutos después de tomadas, en los minutos 2, 12, 22, etc.
+// GitHub saltea buena parte de sus propios horarios. Sin la clave no hace nada y SMP se sigue actualizando, pero con más demora.
 export async function actualizar(env, momento = Date.now()) {
-  if (!env.GITHUB_TOKEN || new Date(momento).getUTCMinutes() % 20 != 3) return "nada";
+  if (!env.GITHUB_TOKEN || new Date(momento).getUTCMinutes() % 10 != 3) return "nada";
   const r = await fetch("https://api.github.com/repos/juanpablonegroarq/SMP/actions/workflows/publicar.yml/dispatches", {
     method: "POST", body: JSON.stringify({ ref: "main" }),
     headers: { authorization: "Bearer " + env.GITHUB_TOKEN, accept: "application/vnd.github+json", "content-type": "application/json", "user-agent": "weather-app", "x-github-api-version": "2022-11-28" },
