@@ -1,4 +1,4 @@
-// Arma el texto del resumen diario de CABA. Lo usan resumen.html y scripts/resumen.mjs.
+// Arma el texto del resumen diario de la Ciudad de Buenos Aires. Lo usan resumen.html y scripts/resumen.mjs.
 (root => {
   const TZ = "America/Argentina/Buenos_Aires", LINK = "https://juanpablonegroarq.github.io/SMP/centro/";
   const url = "https://api.open-meteo.com/v1/forecast?latitude=-34.6037&longitude=-58.3816&forecast_days=4&timezone=" + encodeURIComponent(TZ) +
@@ -21,7 +21,7 @@
     const hi = p.reduce((a, b) => b[1] > a[1] ? b : a), lo = q.length && q.reduce((a, b) => b[1] < a[1] ? b : a);
     return hi[1] >= e.alerta ? `🌊 Creciente del río: ${m(hi[1])} m en ${e.nombre}, ${at(hi)}.` : lo && lo[1] <= e.bajas ? `🌊 Bajante del río: ${m(lo[1])} m en ${e.nombre}, ${at(lo)}.` : "";
   }
-  const head = (d, now) => ["*SMP: el tiempo en CABA*", "Datos para el Centro (Obelisco)", `${long(d, { weekday: "long", day: "numeric", month: "long" })}, ${now.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" })} h`, ""];
+  const head = (d, now) => ["*SMP: el tiempo en la Ciudad de Buenos Aires*", "Datos para la Ciudad de Santísima Trinidad y Puerto de Santa María del Buen Ayre (Obelisco)", `${long(d, { weekday: "long", day: "numeric", month: "long" })}, ${now.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" })} h`, ""];
   const foot = src => ["", `Hora por hora y radar: ${LINK}`, `Datos: ${src}`];
 
   // Open-Meteo da la lluvia de la hora anterior; por eso cada hora toma el valor de la siguiente.
@@ -48,5 +48,5 @@
     const d = Ajuste.temperatura(Ajuste.firme(f, otros, modelo, "centro"), corr, smn, Resumen.lugar, air);
     return text(Ajuste.satelital(Ajuste.observado(d, Ajuste.estaciones(smn, air), Resumen.lugar, +now), sat, "centro", +now), { rio, now });
   }
-  root.Resumen = { armar, lugar: { lat: -34.6037, lon: -58.3816, zona: "CABA" }, url, urlModelos, text, textSmn };
+  root.Resumen = { armar, lugar: { lat: -34.6037, lon: -58.3816, zona: "Ciudad de Buenos Aires" }, url, urlModelos, text, textSmn };
 })(globalThis);

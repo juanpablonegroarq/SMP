@@ -182,9 +182,9 @@
   const km = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180)) * 111.2;
   // La corrección de una estación vale entera hasta 3 km y se apaga a los 12: más lejos no mejoró el pronóstico de otras estaciones.
   const peso = k => Math.max(0, Math.min(1, (12 - k) / 9));
-  // En CABA la referencia es el observatorio del SMN en Villa Ortúzar ("Buenos Aires"): vale entero en toda la ciudad.
+  // En la Ciudad de Buenos Aires la referencia es el observatorio del SMN en Villa Ortúzar ("Buenos Aires"): vale entero en toda la ciudad.
   // Las demás estaciones se usan solo si le faltan datos.
-  const OBSERVATORIO = { lat: -34.5833, lon: -58.4833 }, enCaba = p => p.zona == "CABA" && km(p, OBSERVATORIO) < 16;
+  const OBSERVATORIO = { lat: -34.5833, lon: -58.4833 }, enCaba = p => p.zona == "Ciudad de Buenos Aires" && km(p, OBSERVATORIO) < 16;
   const pesos = (p, l) => { const o = enCaba(p) && l.find(e => km(e, OBSERVATORIO) < 1.5); return o ? [[1, o]] : l.map(e => [peso(km(p, e)), e]).filter(x => x[0] > 0); };
   // Error medio reciente del pronóstico para el lugar, por hora del día (datos/correccion.json).
   function sesgo(corr, p, serie, ahora) {
@@ -245,7 +245,7 @@
   }
   // Viento sostenido para mostrar: promedio de ECMWF e ICON, por cuánto sopla de verdad en la estación cercana a esa hora del día.
   // Medido del 26/11 al 25/12/2026 con lo pronosticado un día antes: el error medio baja de 4,2 a 2,8 km/h en Villa Ortúzar, de 5,7 a 4,0 en San Fernando y de 5,4 a 4,2 en Mar del Plata.
-  // Va aparte, en "viento": las alarmas, el río y las ráfagas siguen con el pronóstico sin corregir. En toda CABA no vale el observatorio, porque la costa es más ventosa.
+  // Va aparte, en "viento": las alarmas, el río y las ráfagas siguen con el pronóstico sin corregir. En toda la Ciudad de Buenos Aires no vale el observatorio, porque la costa es más ventosa.
   function viento(d, corr, p, ahora) {
     const B = d.base, H = d.hourly, c = d.current, W = H.wind_speed_10m;
     if (!W || !B.vi || !(p.lat < -20) || B.vi.filter(x => x != null).length < 25) return;

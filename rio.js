@@ -23,7 +23,7 @@ const Rio = (() => {
     el.replaceChildren();
     if (!data || river == null) return;
     const list = data.escalas.filter(e => (e.rio || "") == river && e.obs.length).sort((a, b) => near(a, place) - near(b, place)), marea = !river || list[0]?.marea;
-    if (!list[0] || marea && !(place.zona == "CABA" || COSTA.includes(l?.id))) return;
+    if (!list[0] || marea && !(place.zona == "Ciudad de Buenos Aires" || COSTA.includes(l?.id))) return;
     const age = e => (ms(t) - ms(e.obs.at(-1)[0])) / 36e5, e = marea && list.find(x => age(x) < 4 && near(x, place) < .45) || list[0], o = e.obs.at(-1);
     if (age(e) > 7 * 24) return;
     // Tendencia: en la última hora con marea, en los últimos dos días en los demás ríos.

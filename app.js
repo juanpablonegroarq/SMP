@@ -143,7 +143,7 @@ function showView() {
   }).join("");
 }
 function showSmn() {
-  const now = Date.now(), fresh = smn?.estaciones.filter(e => e.obs?.temp != null && now - Date.parse(e.obs.hora + ":00-03:00") < 3 * 36e5) || [], e = cur.zona == "CABA" && fresh.find(x => x.nombre == "Buenos Aires") || nearest(fresh);
+  const now = Date.now(), fresh = smn?.estaciones.filter(e => e.obs?.temp != null && now - Date.parse(e.obs.hora + ":00-03:00") < 3 * 36e5) || [], e = cur.zona == "Ciudad de Buenos Aires" && fresh.find(x => x.nombre == "Buenos Aires") || nearest(fresh);
   rain(e);
   $("medido").textContent = e ? `Medido por el SMN en ${e.nombre == "Buenos Aires" ? "el observatorio de Villa Ortúzar" : e.nombre}${km(e) > 25 ? `, a ${n(km(e))} km,` : ""} a las ${e.obs.hora.slice(11, 16)}: ${e.obs.temp.toLocaleString("es-AR")}°, ${e.obs.estado.toLowerCase()}.` : "";
   if (!e && inmet?.id == cur.id && now - inmet.at < 3 * 36e5) $("medido").textContent = `Medido por el INMET en ${inmet.nombre}, a ${inmet.km} km, a las ${inmet.hora}: ${inmet.temp.toLocaleString("es-AR")}°${inmet.mm > 0 ? `, con ${inmet.mm.toLocaleString("es-AR")} mm de lluvia en la última hora` : ""}.`;

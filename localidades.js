@@ -2,12 +2,12 @@
 // En Brasil, sumá al final el código IBGE del municipio: con él se busca la estación del INMET más cercana.
 // id (sin espacios ni acentos, va en el enlace), nombre, zona, latitud, longitud.
 const LOCALIDADES = [
-  ["centro", "Centro de CABA", "CABA", -34.6037, -58.3816],
-  ["palermo", "Palermo", "CABA", -34.5780, -58.4265],
-  ["caballito", "Caballito", "CABA", -34.6190, -58.4430],
-  ["la-boca", "La Boca", "CABA", -34.6345, -58.3631],
-  ["villa-ortuzar", "Villa Ortúzar", "CABA", -34.5810, -58.4683],
-  ["villa-urquiza", "Villa Urquiza", "CABA", -34.5735, -58.4880],
+  ["centro", "Centro de la Ciudad de Buenos Aires", "Ciudad de Buenos Aires", -34.6037, -58.3816],
+  ["palermo", "Palermo", "Ciudad de Buenos Aires", -34.5780, -58.4265],
+  ["caballito", "Caballito", "Ciudad de Buenos Aires", -34.6190, -58.4430],
+  ["la-boca", "La Boca", "Ciudad de Buenos Aires", -34.6345, -58.3631],
+  ["villa-ortuzar", "Villa Ortúzar", "Ciudad de Buenos Aires", -34.5810, -58.4683],
+  ["villa-urquiza", "Villa Urquiza", "Ciudad de Buenos Aires", -34.5735, -58.4880],
   ["vicente-lopez", "Vicente López", "Zona norte", -34.5270, -58.4790],
   ["san-isidro", "San Isidro", "Zona norte", -34.4708, -58.5286],
   ["san-fernando", "San Fernando", "Zona norte", -34.4417, -58.5586],
@@ -99,6 +99,6 @@ const LOCALIDADES = [
   ["pipa", "Pipa", "Brasil", -6.2303, -35.0464, "2414209"]
 ].map(([id, nombre, zona, lat, lon, ibge]) => ({ id, nombre, zona, lat, lon, ibge }));
 // El título, bajo el círculo, aclara el punto exacto del pronóstico.
-LOCALIDADES.find(l => l.id == "centro").titulo = "Centro de CABA (Obelisco)";
+LOCALIDADES.find(l => l.id == "centro").titulo = "Centro de la Ciudad de Buenos Aires (Obelisco)";
 // Localidades que reciben avisos de crecientes. Las del Río de la Plata y el Luján usan el pronóstico del INA para San Fernando.
 const JUNTO_AL_RIO = ["centro", "la-boca", "palermo", "vicente-lopez", "san-isidro", "san-fernando", "tigre", "avellaneda", "quilmes", "la-plata", "escobar", "corrientes", "formosa", "parana", "posadas", "resistencia", "santa-fe", "bella-vista", "campana", "diamante", "goya", "la-paz", "reconquista", "rosario", "san-lorenzo", "san-nicolas", "san-pedro", "villa-constitucion", "zarate", "colon", "concepcion-del-uruguay", "concordia", "paso-de-los-libres"];
