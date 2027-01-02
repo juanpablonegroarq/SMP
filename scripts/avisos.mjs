@@ -11,7 +11,7 @@ const now = Date.now(), H = 36e5, avisos = [];
 const alertas = leer("alertas.json"), rio = leer("rio.json");
 if (alertas && now - Date.parse(alertas.actualizado) < 3 * H) {
   Alarmas.usar(alertas);
-  for (const p of LOCALIDADES) for (const a of Alarmas.oficiales(p, now)) avisos.push({ loc: p.id, tipo: a.tipo + (a.corto ? "!" : ""), nivel: a.nivel, titulo: `${Alarmas.titulo(a)} en ${p.nombre}`, texto: `${Alarmas.cuando(a.franjas[0], now)}. Fuente: SMN.` });
+  for (const p of LOCALIDADES) for (const a of Alarmas.oficiales(p, now)) avisos.push({ loc: p.id, tipo: a.tipo + (a.corto ? "!" : ""), nivel: a.nivel, titulo: `${Alarmas.titulo(a)} en ${p.nombre.replace(/^Centro/, "el Centro")}`, texto: `${Alarmas.cuando(a.franjas[0], now)}. Fuente: SMN.` });
 }
 
 // Crecientes: la altura medida o la prevista en los próximos 3 días llega al nivel de alerta.
@@ -51,7 +51,7 @@ if (previsto && hora >= 7 && hora < 23) {
     // Cada valor corresponde a la hora anterior. Se nombran las horas que llegan al 60 % de la más alta.
     const l = [0, 1, 2, 3, 4, 5].map(j => ({ h: (+f.time[k + j].slice(11, 13) + 23) % 24, p: f.precipitation_probability[k + j] ?? 0, c: f.weather_code[k + j] })), alta = Math.max(...l.map(h => h.p)), w = l.filter(h => h.p >= alta * .6);
     const c = w.some(h => h.c >= 95) ? 0 : w.some(h => [71, 73, 75, 77, 85, 86].includes(h.c)) ? 1 : 2, que = f.prob6[k] >= 70 ? "Es probable " + ["una tormenta", "que nieve", "que llueva"][c] : "Puede " + ["haber una tormenta", "nevar", "llover"][c];
-    lluvias.push({ loc: p.id, tipo: "pronto", nivel: 1, titulo: `${que} en ${p.nombre}`, texto: `Lo más probable es entre las ${w[0].h} y las ${(w.at(-1).h + 1) % 24} h. Pronóstico de SMP.` });
+    lluvias.push({ loc: p.id, tipo: "pronto", nivel: 1, titulo: `${que} en ${p.nombre.replace(/^Centro/, "el Centro")}`, texto: `Lo más probable es entre las ${w[0].h} y las ${(w.at(-1).h + 1) % 24} h. Pronóstico de SMP.` });
   } catch (e) { console.error("Lluvia en", x.lugar, e.message); }
 }
 fs.writeFileSync(path.join(site, "datos", "avisos.json"), JSON.stringify({ actualizado: new Date(now - 3 * H).toISOString().slice(0, 16) + "-03:00", avisos, lluvias }));
