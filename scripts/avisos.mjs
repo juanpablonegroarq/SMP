@@ -34,7 +34,8 @@ if (rio) for (const p of LOCALIDADES.filter(p => JUNTO_AL_RIO.includes(p.id))) {
 }
 
 // Lluvia en las próximas 6 horas, para quien eligió recibirla. Van aparte de las alertas oficiales y solo de 7 a 23.
-// Medido con 31 aeropuertos (26/9 al 24/12/2026): con 70 % o más, llovió en 8 de cada 10 avisos (3 de cada 4 en la Patagonia), pero 3 de cada 4 lluvias empiezan sin aviso.
+// Medido con 31 aeropuertos (26/9 al 24/12/2026), fuera de la Patagonia y de 7 a 23: con 60 % o más avisa el 38 % de las lluvias (52 % de las fuertes) y llovió en 7 de cada 10 avisos, unos 5 o 6 por mes.
+// Con 70 % eran el 29 % (41 %) y casi 8 de cada 10, unos 4 por mes. En la Patagonia queda en 70 %: ahí llovió en 3 de cada 4. Entre 60 y 70 % el aviso dice "puede" en lugar de "es probable".
 const lluvias = [], previsto = leer("pronostico.json"), hora = new Date(now - 3 * H).getUTCHours();
 if (previsto && hora >= 7 && hora < 23) {
   await import("../ajuste.js");
@@ -46,11 +47,11 @@ if (previsto && hora >= 7 && hora < 23) {
     if (estaciones.some(e => now - ms(e.obs.hora) < 75 * 6e4 && lejos(e, p) < .2 && Ajuste.llueve(e.obs.estado))) continue;
     const { otros, ...d } = x, f = Ajuste.satelital(Ajuste.observado(Ajuste.firme(d, otros, modelo, p.id), estaciones, p), leer("satelite.json"), p.id).hourly;
     const k = f.time.findIndex(t => ms(t) > now);
-    if (!f.prob6 || !(f.prob6[k] >= 70)) continue;
+    if (!f.prob6 || !(f.prob6[k] >= (p.lat < -40 || p.lat < -37 && p.lon < -65 ? 70 : 60))) continue;
     // Cada valor corresponde a la hora anterior. Se nombran las horas que llegan al 60 % de la más alta.
     const l = [0, 1, 2, 3, 4, 5].map(j => ({ h: (+f.time[k + j].slice(11, 13) + 23) % 24, p: f.precipitation_probability[k + j] ?? 0, c: f.weather_code[k + j] })), alta = Math.max(...l.map(h => h.p)), w = l.filter(h => h.p >= alta * .6);
-    const que = w.some(h => h.c >= 95) ? "una tormenta" : w.some(h => [71, 73, 75, 77, 85, 86].includes(h.c)) ? "que nieve" : "que llueva";
-    lluvias.push({ loc: p.id, tipo: "pronto", nivel: 1, titulo: `Es probable ${que} en ${p.nombre}`, texto: `Lo más probable es entre las ${w[0].h} y las ${(w.at(-1).h + 1) % 24} h. Pronóstico de SMP.` });
+    const c = w.some(h => h.c >= 95) ? 0 : w.some(h => [71, 73, 75, 77, 85, 86].includes(h.c)) ? 1 : 2, que = f.prob6[k] >= 70 ? "Es probable " + ["una tormenta", "que nieve", "que llueva"][c] : "Puede " + ["haber una tormenta", "nevar", "llover"][c];
+    lluvias.push({ loc: p.id, tipo: "pronto", nivel: 1, titulo: `${que} en ${p.nombre}`, texto: `Lo más probable es entre las ${w[0].h} y las ${(w.at(-1).h + 1) % 24} h. Pronóstico de SMP.` });
   } catch (e) { console.error("Lluvia en", x.lugar, e.message); }
 }
 fs.writeFileSync(path.join(site, "datos", "avisos.json"), JSON.stringify({ actualizado: new Date(now - 3 * H).toISOString().slice(0, 16) + "-03:00", avisos, lluvias }));
