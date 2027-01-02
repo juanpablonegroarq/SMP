@@ -77,8 +77,18 @@ for (const f in h.medido) if (f < hoy && h.pron[f]) {
     d[id] = [...h.pron[f][id], ...h.medido[f][id], llovio(f, id), ...(h.crudo?.[f]?.[id] ?? [null, null, null]), ...(h.medido[antes]?.[id] ?? [null, null]), llovio(antes, id)];
   h.dias[f] = d;
 }
+// 5. El río en San Fernando: la mínima y la máxima que da el INA para mañana y pasado, tomadas una vez por día, y las medidas. Sirve para saber si anticipa bien crecientes y bajantes.
+try {
+  const e = leer("rio.json")?.escalas.find(x => x.nombre == "San Fernando"), R = h.rio ??= {}, ayer = local(now - 24 * H).slice(0, 10), ex = l => [Math.min(...l.map(x => x[1])), Math.max(...l.map(x => x[1]))].map(x => Math.round(x * 100) / 100);
+  if (e?.emitido && hora >= 8 && hora < 13 && now - Date.parse(e.emitido + "-03:00") < 36 * H) for (const n of [1, 2]) {
+    const f = local(now + n * 24 * H).slice(0, 10), l = (e.prono ?? []).filter(x => x[0].startsWith(f));
+    if (l.length >= 22) (R[f] ??= {})["p" + n] ??= ex(l);
+  }
+  const o = (e?.obs ?? []).filter(x => x[0].startsWith(ayer));
+  if (new Set(o.map(x => x[0].slice(11, 13))).size >= 20) (R[ayer] ??= {}).m = ex(o);
+} catch (e) { console.warn("Aciertos, río:", e.message); }
 const borrar = (o, n) => { for (const f in o) if (f < local(now - n * 24 * H).slice(0, 10)) delete o[f]; };
 borrar(h.pron, 3); borrar(h.crudo ?? {}, 3); borrar(h.medido, 4); borrar(h.horas, 4); // Un día más, para tener el anterior.
-borrar(h.dias, 60);
+borrar(h.dias, 60); borrar(h.rio ?? {}, 400);
 fs.writeFileSync(path.join(site, ARCHIVO), JSON.stringify(h));
 console.log(`Aciertos: ${Object.keys(h.dias).length} días comparados, pronóstico para ${Object.keys(h.pron).join(", ") || "ninguno"}, ${Object.keys(h.medido[Object.keys(h.medido).sort().at(-1)] ?? {}).length} localidades con medición.`);

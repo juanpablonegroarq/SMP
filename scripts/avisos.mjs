@@ -1,4 +1,4 @@
-// Arma datos/avisos.json: las alertas del SMN y las crecientes vigentes para cada localidad, ya redactadas. El servicio de Cloudflare las manda a los celulares.
+// Arma datos/avisos.json: las alertas del SMN y las crecientes y bajantes vigentes para cada localidad, ya redactadas. El servicio de Cloudflare las manda a los celulares.
 // Uso: node scripts/avisos.mjs _site
 import fs from "node:fs";
 import path from "node:path";
@@ -21,9 +21,21 @@ if (rio) for (const p of LOCALIDADES.filter(p => JUNTO_AL_RIO.includes(p.id))) {
   // La escala más cercana, como en la app. Si es de un río con marea y no tiene pronóstico, otra del mismo río que sí lo tenga.
   const orden = rio.escalas.slice().sort((a, b) => lejos(a, p) - lejos(b, p)), c = orden[0];
   const e = !c?.rio || lejos(c, p) >= .27 ? rio.escalas.find(x => x.nombre == "San Fernando") : c.marea ? orden.find(x => x.rio == c.rio && x.prono?.length) || c : c;
-  if (!e) continue;
+  if (!e || !e.rio && lejos(e, p) > .8) continue; // San Fernando vale solo para la costa del Río de la Plata.
   const o = e.obs.at(-1), medida = o && now - ms(o[0]) < (e.rio && !e.marea ? 7 * 24 : 4) * H ? o : null, vale = e.emitido && now - ms(e.emitido) < (e.rio && !e.marea ? 9 * 24 : 36) * H;
   const alto = vale && (e.prono || []).filter(x => ms(x[0]) >= now && ms(x[0]) <= now + 72 * H).reduce((a, b) => !a || b[1] > a[1] ? b : a, null);
+  // Bajantes del Río de la Plata: la altura en San Fernando llega al cero de la escala. El nivel de aguas bajas (0,33 m) se alcanza unas 80 veces por año, y avisarlo siempre cansaría.
+  // Medido de 2023 a 2026: el cero o menos, unos 12 episodios por año; 20 cm por debajo del cero, 2 o 3.
+  if (!e.rio) {
+    const u = e.obs.slice(-2), baja = medida && u.length == 2 && u.every(x => x[1] <= 0) ? medida : null; // Dos mediciones seguidas, por si una falla.
+    const bajo = vale && (e.prono || []).filter(x => ms(x[0]) >= now && ms(x[0]) <= now + 72 * H).reduce((a, b) => !a || b[1] < a[1] ? b : a, null);
+    const min = baja && !(bajo && bajo[1] < baja[1]) ? baja : bajo;
+    if (min && Math.round(min[1] * 100) <= 0) {
+      const nivel = min[1] <= -.2 ? 2 : 1, alt = v => `${m(Math.round(v * 100) / 100 || 0).replace("-", "−")} m`, dh = x => `${dia(x[0])} a ${+x[0].slice(11, 13) == 1 ? "la" : "las"} ${x[0].slice(11, 16)}`;
+      avisos.push({ loc: p.id, tipo: "bajante", nivel, titulo: `Bajante${nivel == 2 ? " importante" : ""}: el río ${baja ? "está" : "estaría"} muy bajo`,
+        texto: `El río en ${e.nombre} ${[baja && `mide ${alt(baja[1])} (${dh(baja)})`, min != baja && `bajaría a ${alt(min[1])} el ${dh(min)}`].filter(Boolean).join(" y ")}. Se considera aguas bajas desde ${m(e.bajas)} m. Fuente: INA.` });
+    }
+  }
   const top = medida && !(alto && alto[1] > medida[1]) ? medida : alto;
   if (!top || top[1] < e.alerta) continue;
   // Si la medición ya llegó a ese nivel, "está"; si no, "llegaría".
