@@ -88,6 +88,7 @@ const LOCALIDADES = [
   ["concepcion-del-uruguay", "Concepción del Uruguay", "Río Uruguay", -32.4845, -58.2321],
   ["concordia", "Concordia", "Río Uruguay", -31.3930, -58.0209],
   ["paso-de-los-libres", "Paso de los Libres", "Río Uruguay", -29.7125, -57.0877],
+  ["obera", "Oberá", "Misiones", -27.4871, -55.1199],
   ["comodoro-rivadavia", "Comodoro Rivadavia", "Patagonia", -45.8641, -67.4966],
   ["el-bolson", "El Bolsón", "Patagonia", -41.9647, -71.5339],
   ["el-calafate", "El Calafate", "Patagonia", -50.3379, -72.2648],
