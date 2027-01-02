@@ -63,7 +63,8 @@ const Alarmas = (() => {
   let place, data, propias = [];
 
   // Avisos propios de lluvia y viento para las próximas 24 horas, y de calor y frío para los próximos días, con el pronóstico horario y diario de Open-Meteo y la lluvia de otros modelos.
-  function calcular(p, f, otros, now = Date.now()) {
+  // "margen": grados de más que se piden para el calor y el frío. Lo usan los avisos al celular.
+  function calcular(p, f, otros, now = Date.now(), margen = 0) {
     const H = f.hourly, D = f.daily, U = REGION(p), out = [], i0 = H.time.findIndex(t => at(t) > now), N = Math.min(H.time.length, i0 + 72), M = Math.min(N, i0 + PLAZO);
     // Los umbrales son para el continente y las islas: en la Antártida no se calculan avisos propios.
     if (i0 < 0 || p.lat < -60) return out;
@@ -92,7 +93,7 @@ const Alarmas = (() => {
       // En el extremo sur, un día raro para el lugar puede tener 18°: no se anuncia como calor extremo.
       if (tipo == "calor" && u[0] < 25) continue;
       const hoy = new Date(now - 3 * 36e5).toISOString().slice(0, 10), dias = D.time.map((t, j) => ({ t, hi: D.temperature_2m_max[j], lo: D.temperature_2m_min[j] })).filter(d => d.t >= hoy && d.hi != null && d.lo != null).slice(0, 5);
-      const g = d => [0, 1, 2].filter(q => s * d.hi >= s * u[q] && s * d.lo >= s * u[q + 3]).length, solo = d => tipo == "calor" ? d.hi >= u[2] : d.lo <= u[5];
+      const g = d => [0, 1, 2].filter(q => s * d.hi >= s * u[q] + margen && s * d.lo >= s * u[q + 3] + margen).length, solo = d => tipo == "calor" ? d.hi >= u[2] + margen : d.lo <= u[5] - margen;
       let mejor = null;
       for (let a = 0; a < Math.min(3, dias.length); a++) for (let b = a; b < dias.length; b++) {
         const r = dias.slice(a, b + 1), k = r.map(g), m = Math.min(...k), L = r.length;

@@ -45,12 +45,32 @@ if (rio) for (const p of LOCALIDADES.filter(p => JUNTO_AL_RIO.includes(p.id))) {
     texto: `${e.rio ? `El río ${e.rio}` : "El río"} en ${e.nombre} ${[ya && `mide ${m(medida[1])} m (${cuando(medida)})`, top != medida && `llegaría a ${m(top[1])} m el ${cuando(top)}`].filter(Boolean).join(" y ")}. El nivel de ${cual} es ${m(tope)} m. Fuente: INA.` });
 }
 
+// Calor y frío extremos calculados por SMP, si el SMN no tiene una alerta por lo mismo. El texto aclara que no es oficial. De 8 a 23, para no despertar a nadie.
+// Medido con el pronóstico del ECMWF y las mediciones de 20 ciudades (diciembre de 2024 a marzo de 2025, y partes de 2024 y del invierno de 2025), con medio grado de margen:
+// calor, acierta 9 de cada 10 avisos y anticipa 6 de cada 10 episodios; frío, 3 de cada 4 en los dos casos.
+// El viento no se manda: en Buenos Aires y Ezeiza no anticipó ninguno de 7 días de viento fuerte, en el resto del centro y el norte acertó 2 de 13 avisos, y en el sur 21 de 37.
+await import("../ajuste.js");
+const previsto = leer("pronostico.json"), hora = new Date(now - 3 * H).getUTCHours();
+if (previsto && hora >= 8 && hora < 23 && alertas && !alertas.parcial && now - Date.parse(alertas.actualizado) < 3 * H) {
+  const corr = leer("correccion.json"), smn = leer("smn.json"), air = leer("aeropuertos.json"), modelo = leer("modelo.json");
+  for (const x of previsto) try {
+    const p = LOCALIDADES.find(l => l.id == x.lugar);
+    if (!p || p.lat > -20 || p.zona == "Antártida e Islas Malvinas" || now - x.bajado > 3 * H) continue;
+    const { otros, ...d } = x, f = Ajuste.temperatura(Ajuste.firme(structuredClone(d), otros, modelo, p.id), corr, smn, p, air);
+    for (const a of Alarmas.calcular(p, f, otros, now, .5)) {
+      if (a.tipo != "calor" && a.tipo != "frio" || Alarmas.oficiales(p, now).some(o => o.tipo == a.tipo)) continue;
+      const loc = t => new Date(t - 3 * H).toISOString().slice(0, 16), a1 = dia(loc(a.desde)), a2 = dia(loc(a.hasta - H));
+      avisos.push({ loc: p.id, tipo: a.tipo + "-smp", nivel: 1, titulo: `SMP: posible ${a.tipo == "calor" ? "calor" : "frío"} extremo en ${p.nombre.replace(/^Centro/, "el Centro")}`,
+        texto: `${a1 == a2 ? `El ${a1}` : `Del ${a1} al ${a2}`}: ${a.texto[0].toLowerCase() + a.texto.slice(1)} Cálculo de SMP, no es una alerta oficial.` });
+    }
+  } catch (e) { console.error("Calor y frío en", x.lugar, e.message); }
+}
+
 // Lluvia en las próximas 6 horas, para quien eligió recibirla. Van aparte de las alertas oficiales y solo de 7 a 23.
 // Medido con 31 aeropuertos (26/9 al 24/12/2026), fuera de la Patagonia y de 7 a 23: con 60 % o más avisa el 38 % de las lluvias (52 % de las fuertes) y llovió en 7 de cada 10 avisos, unos 5 o 6 por mes.
 // Con 70 % eran el 29 % (41 %) y casi 8 de cada 10, unos 4 por mes. En la Patagonia queda en 70 %: ahí llovió en 3 de cada 4. Entre 60 y 70 % el aviso dice "puede" en lugar de "es probable".
-const lluvias = [], previsto = leer("pronostico.json"), hora = new Date(now - 3 * H).getUTCHours();
+const lluvias = [];
 if (previsto && hora >= 7 && hora < 23) {
-  await import("../ajuste.js");
   const modelo = leer("modelo.json"), estaciones = Ajuste.estaciones(leer("smn.json"), leer("aeropuertos.json"));
   for (const x of previsto) try {
     const p = LOCALIDADES.find(l => l.id == x.lugar);

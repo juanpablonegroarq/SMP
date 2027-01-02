@@ -20,7 +20,7 @@ const Avisos = (() => {
     if (box.hidden) return;
     const aca = g && l && g.loc == l.id, boton = (t, f, c) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.disabled = ocupado; b.className = c || ""; b.onclick = f; return b; };
     $("avisar-t").textContent = g ? `Recibís las alertas de ${g.nombre}` : `Alertas de ${l.nombre} en tu celular`;
-    $("avisar-p").textContent = g ? "Te llegan a este dispositivo, aunque tengas SMP cerrada." : `Te avisamos cuando el SMN emita una alerta${JUNTO_AL_RIO.includes(l.id) ? " o se espere una creciente o una bajante del río" : ""}, aunque tengas SMP cerrada.`;
+    $("avisar-p").textContent = g ? "Te llegan a este dispositivo, aunque tengas SMP cerrada." : `Te avisamos cuando el SMN emita una alerta${JUNTO_AL_RIO.includes(l.id) ? ", se espere una creciente o una bajante del río" : ""} o SMP calcule calor o frío extremos, aunque tengas la app cerrada.`;
     $("avisar-b").replaceChildren(...[!g && boton(ocupado ? "Activando…" : "Recibir alertas", falta ? () => { pasos = !pasos; render(); } : activar), g && l && !aca && boton(ocupado ? "Cambiando…" : `Cambiar a ${l.nombre}`, activar), g && boton("Dejar de recibir", baja, "menor")].filter(Boolean));
     // El aviso de lluvia es aparte y se puede sacar sin perder las alertas.
     $("avisar-l").hidden = !conLluvia; $("avisar-c").checked = g ? !!g.lluvia : quiere; $("avisar-c").disabled = ocupado;
