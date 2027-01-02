@@ -22,7 +22,8 @@
     return hi[1] >= e.alerta ? `🌊 Creciente del río: ${m(hi[1])} m en ${e.nombre}, ${at(hi)}.` : lo && lo[1] <= e.bajas ? `🌊 Bajante del río: ${m(lo[1])} m en ${e.nombre}, ${at(lo)}.` : "";
   }
   const head = (d, now) => ["*SMP: el tiempo en la Ciudad de Buenos Aires*", "Datos para la Ciudad de Santísima Trinidad y Puerto de Santa María del Buen Ayre (Obelisco)", `${long(d, { weekday: "long", day: "numeric", month: "long" })}, ${now.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" })} h`, ""];
-  const foot = src => ["", `Hora por hora y radar: ${LINK}`, `Datos: ${src}`];
+  // El enlace cambia cada hora, igual que el del botón Compartir: si se repite, WhatsApp muestra la vista previa vieja.
+  const foot = src => ["", `Hora por hora y radar: ${LINK}?h=${new Date().toLocaleString("sv-SE", { timeZone: TZ }).replace(/\D/g, "").slice(4, 10)}`, `Datos: ${src}`];
 
   // Open-Meteo da la lluvia de la hora anterior; por eso cada hora toma el valor de la siguiente.
   function text(f, { rio, now = new Date() } = {}) {
