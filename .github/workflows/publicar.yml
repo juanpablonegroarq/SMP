@@ -9,7 +9,7 @@ concurrency: { group: pages, cancel-in-progress: false }
 jobs:
   publicar:
     runs-on: ubuntu-latest
-    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v7
       - id: pages
@@ -38,5 +38,12 @@ jobs:
       - name: Redactar los avisos para los celulares
         run: node scripts/avisos.mjs _site || true
       - uses: actions/upload-pages-artifact@v5
+      # A veces GitHub tarda en registrar el archivo recién subido y la publicación falla: se espera y se prueba otra vez.
       - id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
