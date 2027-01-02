@@ -8,7 +8,7 @@ const html = fs.readFileSync(path.join(site, "index.html"), "utf8");
 const swap = (s, from, to) => { if (s.split(from).length != 2) throw Error("No se encontró una sola vez: " + from); return s.replace(from, () => to); };
 const stamp = Math.floor(Date.now() / 6e4); // Dirección nueva en cada publicación: WhatsApp no reutiliza la imagen anterior.
 for (const p of places) {
-  const url = `${URL_SITE}${p.id}/`, text = `Pronóstico para ${p.nombre}`;
+  const url = `${URL_SITE}${p.id}/`, text = `Pronóstico para ${p.vista || p.nombre}`;
   let s = html.replace(/<script>document\.write\(.*?<\/script>/, '<base href="../">');
   if (s == html) throw Error("Falta la base en index.html");
   s = swap(s, 'name="description" content="Pronóstico del tiempo"', `name="description" content="${text}"`);

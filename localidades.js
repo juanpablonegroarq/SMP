@@ -100,6 +100,8 @@ const LOCALIDADES = [
   ["pipa", "Pipa", "Brasil", -6.2303, -35.0464, "2414209"]
 ].map(([id, nombre, zona, lat, lon, ibge]) => ({ id, nombre, zona, lat, lon, ibge }));
 // El título, bajo el círculo, aclara el punto exacto del pronóstico.
+// Vista previa del enlace y portada de WhatsApp: "Pronóstico para la Ciudad de Buenos Aires".
+LOCALIDADES.find(l => l.id == "centro").vista = "la Ciudad de Buenos Aires";
 LOCALIDADES.find(l => l.id == "centro").titulo = "Centro de la Ciudad de Buenos Aires (Obelisco)";
 // Localidades que reciben avisos de crecientes. Las del Río de la Plata y el Luján usan el pronóstico del INA para San Fernando.
 const JUNTO_AL_RIO = ["centro", "la-boca", "palermo", "vicente-lopez", "san-isidro", "san-fernando", "tigre", "avellaneda", "quilmes", "la-plata", "escobar", "corrientes", "formosa", "parana", "posadas", "resistencia", "santa-fe", "bella-vista", "campana", "diamante", "goya", "la-paz", "reconquista", "rosario", "san-lorenzo", "san-nicolas", "san-pedro", "villa-constitucion", "zarate", "colon", "concepcion-del-uruguay", "concordia", "paso-de-los-libres"];
